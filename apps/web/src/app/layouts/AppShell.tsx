@@ -145,6 +145,11 @@ const NAV: NavGroup[] = [
     ],
   },
   {
+    /**
+     * Tutoriais e Configurações aparecem para todo mundo; o resto do grupo,
+     * só para quem é da plataforma.
+     */
+    label: 'Plataforma',
     items: [
       /**
        * Tutoriais (E39). Sem permissão, como a ficha do carro: quem mais
@@ -153,12 +158,6 @@ const NAV: NavGroup[] = [
        */
       { to: '/tutoriais', label: 'Tutoriais', icon: GraduationCap },
       { to: '/configuracoes', label: 'Configurações', icon: Settings },
-    ],
-  },
-  {
-    // some inteiro para quem não é da plataforma: o grupo só existe se tiver item
-    label: 'Plataforma',
-    items: [
       { to: '/plataforma/interessados', label: 'Interessados', icon: UserPlus, platformOnly: true },
       { to: '/plataforma/oficinas', label: 'Oficinas', icon: Building2, platformOnly: true },
       { to: '/plataforma/catalogo', label: 'Catálogo de veículos', icon: Car, platformOnly: true },

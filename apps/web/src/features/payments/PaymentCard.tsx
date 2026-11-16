@@ -24,6 +24,7 @@ import { useCan } from '../../lib/session';
 import { useCancelPayment, usePayments, useRecordPayment } from './api';
 import { PosChargeDialog } from '../pos/PosCharge';
 import { PixNaHoraDialog } from './PixNaHoraDialog';
+import { arrumarBRL } from '../../lib/money-input';
 
 const TOM = { PAID: 'success', PARTIAL: 'warning', UNPAID: 'neutral' } as const;
 
@@ -243,9 +244,10 @@ function RecordBody({ order, falta, formaInicial, onDone }: {
           <Field label="Valor" htmlFor="payment-amount">
             <Input
               {...fieldA11y('payment-amount', undefined, true)}
-              inputMode="numeric"
+              inputMode="decimal"
               value={valor}
-              onChange={(event) => setValor(formatBRLInput(parseBRL(event.target.value) ?? 0))}
+              onChange={(event) => setValor(event.target.value)}
+              onBlur={(event) => setValor(arrumarBRL(event.target.value))}
             />
           </Field>
         </div>

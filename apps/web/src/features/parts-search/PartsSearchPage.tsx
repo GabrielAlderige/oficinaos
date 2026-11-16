@@ -25,6 +25,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import { useAddOfferToWorkOrder, useSearchParts } from './api';
 import { useWorkOrder } from '../work-orders/api';
+import { arrumarBRL } from '../../lib/money-input';
 
 /**
  * Pesquisa de peças e comparador (E14).
@@ -319,10 +320,11 @@ function AdicionarDialog({ oferta, workOrderId, workOrderNumber, onClose }: {
               <AdornedInput
                 {...fieldA11y('oferta-preco', undefined, true)}
                 leading="R$"
-                inputMode="numeric"
+                inputMode="decimal"
                 placeholder={formatBRLInput(sugerido)}
                 value={preco}
-                onChange={(event) => setPreco(formatBRLInput(parseBRL(event.target.value) ?? 0))}
+                onChange={(event) => setPreco(event.target.value)}
+                onBlur={(event) => setPreco(arrumarBRL(event.target.value))}
               />
             </Field>
           </div>

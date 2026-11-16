@@ -1,4 +1,4 @@
-import { formatBRL, formatBRLInput, parseBRL, type FinancialDirection } from '@oficinaos/shared';
+import { formatBRL, parseBRL, type FinancialDirection } from '@oficinaos/shared';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/button';
@@ -10,6 +10,7 @@ import { errorMessage } from '../../lib/errors';
 import { useCreateEntry, useFinancialCategories } from './api';
 import { PartyPicker } from './PartyPicker';
 import { hojeIso } from './status';
+import { arrumarBRL } from '../../lib/money-input';
 
 /**
  * Lançamento manual: o aluguel, a luz, o salário, o dinheiro que entrou sem OS.
@@ -117,9 +118,10 @@ function Corpo({ direction, onDone }: { direction: FinancialDirection; onDone():
             <AdornedInput
               {...fieldA11y('finance-amount')}
               leading="R$"
-              inputMode="numeric"
+              inputMode="decimal"
               value={valor}
-              onChange={(event) => setValor(formatBRLInput(parseBRL(event.target.value) ?? 0))}
+              onChange={(event) => setValor(event.target.value)}
+              onBlur={(event) => setValor(arrumarBRL(event.target.value))}
             />
           </Field>
         </div>

@@ -25,6 +25,7 @@ import { useParts } from '../catalog/api';
 import { PartyPicker } from '../finance/PartyPicker';
 import { PosChargeFlow } from '../pos/PosCharge';
 import { useCreateCounterSale } from './api';
+import { arrumarBRL } from '../../lib/money-input';
 
 interface Linha {
   chave: string;
@@ -240,9 +241,10 @@ function Formulario({ onDone }: { onDone(): void }) {
                   <AdornedInput
                     aria-label={`Preço de ${linha.description || 'item avulso'}`}
                     leading="R$"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     value={linha.preco}
-                    onChange={(event) => mudar(linha.chave, { preco: formatBRLInput(parseBRL(event.target.value) ?? 0) })}
+                    onChange={(event) => mudar(linha.chave, { preco: event.target.value })}
+                    onBlur={(event) => mudar(linha.chave, { preco: arrumarBRL(event.target.value) })}
                   />
                   <span className="text-right text-sm font-medium tabular">{formatBRL(totalLinha)}</span>
                   <Button
@@ -272,9 +274,10 @@ function Formulario({ onDone }: { onDone(): void }) {
               <AdornedInput
                 {...fieldA11y('balcao-desconto')}
                 leading="R$"
-                inputMode="numeric"
+                inputMode="decimal"
                 value={desconto}
-                onChange={(event) => setDesconto(formatBRLInput(parseBRL(event.target.value) ?? 0))}
+                onChange={(event) => setDesconto(event.target.value)}
+                onBlur={(event) => setDesconto(arrumarBRL(event.target.value))}
               />
             </Field>
           )}

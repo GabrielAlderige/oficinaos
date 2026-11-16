@@ -1,6 +1,5 @@
 import {
   formatBRL,
-  formatBRLInput,
   parseBRL,
   LEAD_SOURCE_LABELS,
   LEAD_SOURCES,
@@ -26,6 +25,7 @@ import { errorMessage } from '../../lib/errors';
 import { useCan } from '../../lib/session';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { useConvertLead, useCreateLead, useMoveLead, usePipeline } from './api';
+import { arrumarBRL } from '../../lib/money-input';
 
 /** As colunas do quadro. "Perdido" fica fora: ele mora na lista de baixo. */
 const NO_QUADRO: LeadStage[] = LEAD_STAGES.filter((stage) => stage !== 'LOST');
@@ -336,9 +336,10 @@ function NovoLeadDialog({ open, onOpenChange }: { open: boolean; onOpenChange(op
               <AdornedInput
                 {...fieldA11y('lead-valor', undefined, true)}
                 leading="R$"
-                inputMode="numeric"
+                inputMode="decimal"
                 value={valor}
-                onChange={(e) => setValor(formatBRLInput(parseBRL(e.target.value) ?? 0))}
+                onChange={(e) => setValor(e.target.value)}
+                onBlur={(e) => setValor(arrumarBRL(e.target.value))}
               />
             </Field>
           </div>

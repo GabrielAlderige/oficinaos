@@ -20,6 +20,7 @@ import { AdornedInput, Input } from '../../components/ui/input';
 import { errorMessage } from '../../lib/errors';
 import { useCan } from '../../lib/session';
 import { useFiscalSettings, useRegimeLookup, useUpdateFiscalSettings } from '../invoices/api';
+import { arrumarBRL } from '../../lib/money-input';
 
 /**
  * Dados fiscais da oficina (E18). É o que a prefeitura exige para aceitar a
@@ -315,9 +316,10 @@ function FiscalForm({ settings }: { settings: FiscalSettings }) {
               <AdornedInput
                 {...fieldA11y('das-mei')}
                 leading="R$"
-                inputMode="numeric"
+                inputMode="decimal"
                 value={form.meiDas}
-                onChange={(event) => campo('meiDas', formatBRLInput(parseBRL(event.target.value) ?? 0))}
+                onChange={(event) => campo('meiDas', event.target.value)}
+                  onBlur={(event) => campo('meiDas', arrumarBRL(event.target.value))}
                 disabled={!pode}
               />
             </Field>

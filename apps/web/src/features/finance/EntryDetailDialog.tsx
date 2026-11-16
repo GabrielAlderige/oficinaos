@@ -30,6 +30,7 @@ import {
   useUpdateEntry,
 } from './api';
 import { dataBR, SituationBadge } from './status';
+import { arrumarBRL } from '../../lib/money-input';
 
 type Aba = 'resumo' | 'baixa' | 'parcelar' | 'cancelar' | 'editar';
 
@@ -331,9 +332,10 @@ function BaixaForm({ entry, onDone }: { entry: FinancialEntryDetail; onDone(): v
             <AdornedInput
               {...fieldA11y('settle-amount')}
               leading="R$"
-              inputMode="numeric"
+              inputMode="decimal"
               value={valor}
-              onChange={(event) => setValor(formatBRLInput(parseBRL(event.target.value) ?? 0))}
+              onChange={(event) => setValor(event.target.value)}
+              onBlur={(event) => setValor(arrumarBRL(event.target.value))}
             />
           </Field>
         </div>
@@ -469,10 +471,11 @@ function EditarForm({ entry, onDone }: { entry: FinancialEntryDetail; onDone(): 
           <AdornedInput
             {...fieldA11y('edit-amount', undefined, espelhada)}
             leading="R$"
-            inputMode="numeric"
+            inputMode="decimal"
             disabled={espelhada}
             value={valor}
-            onChange={(event) => setValor(formatBRLInput(parseBRL(event.target.value) ?? 0))}
+            onChange={(event) => setValor(event.target.value)}
+            onBlur={(event) => setValor(arrumarBRL(event.target.value))}
           />
         </Field>
         <Field label="Observação" htmlFor="edit-notes">
