@@ -297,7 +297,7 @@ describe('regime pelo CNPJ', () => {
     const dre = (await get('/api/v1/finance/dre')).json();
     expect(consultas).toEqual(['11222333000181']);
     expect(dre.regime).toMatchObject({ regime: 'SIMPLES_NACIONAL', source: 'RECEITA' });
-    expect(dre.lines.map((l: Linha) => l.key)).toContain('cpp');
+    expect(dre.lines.map((l: Linha) => l.key)).toContain('das_simples');
 
     // já tem regime: abrir a DRE de novo não consulta outra vez
     await get('/api/v1/finance/dre');

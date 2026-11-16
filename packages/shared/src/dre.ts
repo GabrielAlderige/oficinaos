@@ -64,7 +64,10 @@ const bps = (valor: number, base: number) => (base > 0 ? Math.round((valor / bas
 const DEDUCOES_DO_REGIME: Record<TaxRegime | 'NONE', string[]> = {
   NONE: ['impostos_lancados'],
   MEI: ['das_mei'],
-  SIMPLES_NACIONAL: ['iss', 'icms', 'pis', 'cofins', 'cpp'],
+  // o Simples é uma guia só: IRPJ, CSLL, PIS, COFINS, CPP, ISS e ICMS vão dentro
+  // do DAS, e a DRE mostra o total. Acima do sublimite, ISS e ICMS saem do DAS
+  // e são pagos por fora: só então aparece a segunda linha.
+  SIMPLES_NACIONAL: ['das_simples', 'fora_do_das'],
   LUCRO_PRESUMIDO: ['iss', 'icms', 'pis', 'cofins'],
   LUCRO_REAL: ['iss', 'icms', 'pis', 'cofins'],
 };
@@ -73,12 +76,17 @@ const ROTULO_IMPOSTO: Record<string, string> = {
   icms: 'ICMS',
   pis: 'PIS',
   cofins: 'COFINS',
-  cpp: 'INSS patronal (CPP, dentro do DAS)',
+  cpp: 'INSS patronal (CPP)',
+  das_simples: 'Simples Nacional (DAS)',
+  fora_do_das: 'ISS e ICMS fora do DAS (acima do sublimite)',
   das_mei: 'DAS-MEI',
   impostos_lancados: 'Impostos lançados (sem regime, não calculados)',
   irpj: 'IRPJ',
   csll: 'CSLL',
 };
+
+/** IRPJ e CSLL como linha própria: só no Lucro Presumido e no Lucro Real. */
+const temProvisaoIr = (regime: TaxRegime | null) => regime === 'LUCRO_PRESUMIDO' || regime === 'LUCRO_REAL';
 
 /** Os valores de um segmento, por chave de linha, já com o imposto calculado. */
 function valoresDoSegmento(s: DreSegmento): { valores: Map<string, number>; simples: DetalheSimples[]; avisos: string[] } {
@@ -96,24 +104,37 @@ function valoresDoSegmento(s: DreSegmento): { valores: Map<string, number>; simp
   somar('receita_servicos', s.receitaServicosCents);
   somar('receita_pecas', s.receitaPecasCents);
   somar('receita_balcao', s.receitaBalcaoCents);
-  for (const chave of ['iss', 'icms', 'pis', 'cofins', 'cpp'] as const) somar(chave, -impostos[chave]);
-  somar('das_mei', -impostos.dasMei);
-  const lancados = s.fiscal.regime === null ? s.impostosLancadosCents : 0;
-  somar('impostos_lancados', -lancados);
+  const regime = s.fiscal.regime;
+  const lancados = regime === null ? s.impostosLancadosCents : 0;
+  let deducoes: number;
+  if (regime === 'SIMPLES_NACIONAL') {
+    // tudo o que o Simples calcula, IRPJ e CSLL inclusive, é DAS — menos o ISS/ICMS pago por fora acima do sublimite
+    const calculado = impostos.iss + impostos.icms + impostos.pis + impostos.cofins + impostos.cpp + impostos.irpj + impostos.csll;
+    somar('das_simples', -impostos.dasSimples);
+    somar('fora_do_das', -(calculado - impostos.dasSimples));
+    deducoes = calculado;
+  } else {
+    for (const chave of ['iss', 'icms', 'pis', 'cofins', 'cpp'] as const) somar(chave, -impostos[chave]);
+    somar('das_mei', -impostos.dasMei);
+    somar('impostos_lancados', -lancados);
+    deducoes = impostos.iss + impostos.icms + impostos.pis + impostos.cofins + impostos.cpp + impostos.dasMei + lancados;
+  }
   somar('custo_pecas', -s.custoPecasCents);
   somar('comissoes', -s.comissoesCents);
   for (const d of s.despesas) somar(`despesa:${d.name}`, -d.amountCents);
   for (const r of s.outrasReceitas) somar(`outra:${r.name}`, r.amountCents);
 
   const bruta = s.receitaServicosCents + pecasCents;
-  const deducoes = impostos.iss + impostos.icms + impostos.pis + impostos.cofins + impostos.cpp + impostos.dasMei + lancados;
   const despesas = s.despesas.reduce((t, d) => t + d.amountCents, 0);
   const outras = s.outrasReceitas.reduce((t, r) => t + r.amountCents, 0);
   const antesIr = bruta - deducoes - s.custoPecasCents - s.comissoesCents - despesas + outras;
 
-  const ir = s.fiscal.regime === 'LUCRO_REAL' ? irpjCsllLucroReal(antesIr, s.fiscal.fracaoDoMes) : impostos;
-  somar('irpj', -ir.irpj);
-  somar('csll', -ir.csll);
+  // IRPJ e CSLL à parte só no Presumido e no Real: no Simples já estão no DAS, e o MEI não paga
+  if (temProvisaoIr(regime)) {
+    const ir = regime === 'LUCRO_REAL' ? irpjCsllLucroReal(antesIr, s.fiscal.fracaoDoMes) : impostos;
+    somar('irpj', -ir.irpj);
+    somar('csll', -ir.csll);
+  }
   return { valores: v, simples, avisos };
 }
 
@@ -170,7 +191,9 @@ export function montarDre(segmentos: DreSegmento[]): DreMontada {
   grupo(
     'deducoes',
     '(-) Deduções da receita',
-    DEDUCOES_DO_REGIME[regime ?? 'NONE'].map((k) => [k, ROTULO_IMPOSTO[k]!]),
+    DEDUCOES_DO_REGIME[regime ?? 'NONE']
+      .filter((k) => k !== 'fora_do_das' || val(k) !== 0)
+      .map((k) => [k, ROTULO_IMPOSTO[k]!]),
   );
   resultado('receita_liquida', '(=) Receita operacional líquida', ['receita_bruta', 'deducoes']);
 
@@ -195,22 +218,18 @@ export function montarDre(segmentos: DreSegmento[]): DreMontada {
         extras.map((k) => [k, k.slice('outra:'.length)]),
       );
   }
-  resultado('resultado_antes_ir', '(=) Resultado antes do IRPJ e CSLL', [
-    'resultado_operacional',
-    ...(extras.length ? ['outras_receitas'] : []),
-  ]);
-
-  const temProvisao = regime !== null && regime !== 'MEI';
-  if (temProvisao) {
+  const antesDoIr = ['resultado_operacional', ...(extras.length ? ['outras_receitas'] : [])];
+  if (temProvisaoIr(regime)) {
+    resultado('resultado_antes_ir', '(=) Resultado antes do IRPJ e CSLL', antesDoIr);
     grupo('provisao_ir', '(-) Provisão para IRPJ e CSLL', [
       ['irpj', 'IRPJ'],
       ['csll', 'CSLL'],
     ]);
+    resultado('lucro_liquido', '(=) Lucro líquido do período', ['resultado_antes_ir', 'provisao_ir']);
+  } else {
+    // Simples, MEI e sem regime: não há IRPJ/CSLL à parte, o resultado já é o lucro
+    resultado('lucro_liquido', '(=) Lucro líquido do período', antesDoIr);
   }
-  resultado('lucro_liquido', '(=) Lucro líquido do período', [
-    'resultado_antes_ir',
-    ...(temProvisao ? ['provisao_ir'] : []),
-  ]);
 
   return { lines: linhas, simples, avisos: [...avisos] };
 }

@@ -44,10 +44,12 @@ describe('impostos da DRE (E51)', () => {
       const semSt = impostosSobreFaturamento({ ...base, servicosCents: 0, pecasCents: 5_000_000, pecasComIcmsSt: false });
       expect(semSt.impostos.icms).toBe(90_440); // 34% de R$ 2.660
       expect(comSt.impostos.icms).toBe(0);
-      const totalSem = Object.values(semSt.impostos).reduce((s, v) => s + v, 0);
-      const totalCom = Object.values(comSt.impostos).reduce((s, v) => s + v, 0);
-      expect(totalSem).toBe(266_000); // 5,32% de R$ 50 mil
-      expect(totalCom).toBe(266_000 - 90_440);
+      expect(semSt.impostos.dasSimples).toBe(266_000); // 5,32% de R$ 50 mil
+      expect(comSt.impostos.dasSimples).toBe(266_000 - 90_440);
+      // o DAS é a soma da repartição: IRPJ e CSLL do Simples estão dentro dele
+      const { dasSimples, dasMei: _m, ...reparticao } = semSt.impostos;
+      expect(Object.values(reparticao).reduce((s, v) => s + v, 0)).toBe(dasSimples);
+      expect(semSt.impostos.irpj).toBeGreaterThan(0);
     });
 
     it('5ª faixa do Anexo III: o ISS dentro do DAS para em 5% e o resto vai para os outros tributos', () => {

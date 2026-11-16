@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compararMeses, montarDre, type DreSegmento } from './dre';
+import { impostosSobreFaturamento } from './impostos';
 
 const mes: DreSegmento = {
   receitaServicosCents: 10_000_000,
@@ -65,13 +66,37 @@ describe('DRE por competência (E51)', () => {
   it('só aparecem os impostos que existem no regime', () => {
     const presumido = dre([mes]).filter((l) => l.parent === 'deducoes').map((l) => l.key);
     expect(presumido).toEqual(['iss', 'icms', 'pis', 'cofins']);
-    const simples = dre([{ ...mes, fiscal: { ...mes.fiscal, regime: 'SIMPLES_NACIONAL' } }])
-      .filter((l) => l.parent === 'deducoes')
-      .map((l) => l.key);
-    expect(simples).toContain('cpp');
     const mei = dre([{ ...mes, fiscal: { ...mes.fiscal, regime: 'MEI', dasMeiCents: 8_000 } }]);
     expect(mei.filter((l) => l.parent === 'deducoes').map((l) => l.key)).toEqual(['das_mei']);
     expect(mei.some((l) => l.key === 'provisao_ir'), 'MEI não tem IRPJ/CSLL').toBe(false);
+  });
+
+  it('Simples: as deduções são só o DAS, um total, e não há IRPJ/CSLL à parte', () => {
+    const simples = { ...mes, fiscal: { ...mes.fiscal, regime: 'SIMPLES_NACIONAL' as const, rbt12Cents: 120_000_000 } };
+    const linhas = dre([simples]);
+    expect(linhas.filter((l) => l.parent === 'deducoes').map((l) => [l.key, l.label])).toEqual([['das_simples', 'Simples Nacional (DAS)']]);
+    for (const k of ['iss', 'icms', 'pis', 'cofins', 'cpp', 'irpj', 'csll', 'provisao_ir', 'resultado_antes_ir']) {
+      expect(linhas.some((l) => l.key === k), k).toBe(false);
+    }
+    // o DAS da DRE é o DAS inteiro que o cálculo do Simples deu (IRPJ e CSLL dentro)
+    const { impostos } = impostosSobreFaturamento({ ...simples.fiscal, servicosCents: 10_000_000, pecasCents: 5_000_000, custoPecasCents: 3_000_000 });
+    expect(impostos.irpj).toBeGreaterThan(0);
+    expect(valor(linhas, 'das_simples')).toBe(-impostos.dasSimples);
+    expect(valor(linhas, 'deducoes')).toBe(-impostos.dasSimples);
+    expect(valor(linhas, 'lucro_liquido')).toBe(valor(linhas, 'resultado_operacional'));
+  });
+
+  it('Simples acima do sublimite: o ISS e o ICMS pagos por fora aparecem numa linha própria', () => {
+    const acima = dre([{ ...mes, fiscal: { ...mes.fiscal, regime: 'SIMPLES_NACIONAL', rbt12Cents: 400_000_000 } }]);
+    expect(acima.filter((l) => l.parent === 'deducoes').map((l) => l.key)).toEqual(['das_simples', 'fora_do_das']);
+    // ISS de 5% sobre os R$ 100 mil de serviço (a peça tem ICMS-ST)
+    expect(valor(acima, 'fora_do_das')).toBe(-500_000);
+  });
+
+  it('MEI: só o DAS-MEI, e o resultado já é o lucro (sem linha de IRPJ e CSLL)', () => {
+    const mei = dre([{ ...mes, fiscal: { ...mes.fiscal, regime: 'MEI', dasMeiCents: 8_000 } }]);
+    expect(mei.some((l) => l.key === 'resultado_antes_ir' || l.key === 'irpj' || l.key === 'csll')).toBe(false);
+    expect(valor(mei, 'lucro_liquido')).toBe(valor(mei, 'resultado_operacional'));
   });
 
   it('o imposto é calculado mês a mês e só depois somado (o adicional do IRPJ é por mês)', () => {

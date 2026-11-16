@@ -76,11 +76,16 @@ export interface ImpostosCalculados {
   cpp: number;
   /** DAS fixo do MEI */
   dasMei: number;
+  /**
+   * Simples: o DAS inteiro (IRPJ, CSLL, PIS, COFINS, CPP, ISS e ICMS que vão
+   * dentro da guia). Os campos acima são a repartição dele; a DRE mostra só este.
+   */
+  dasSimples: number;
   irpj: number;
   csll: number;
 }
 
-export const ZERO_IMPOSTOS: ImpostosCalculados = { iss: 0, icms: 0, pis: 0, cofins: 0, cpp: 0, dasMei: 0, irpj: 0, csll: 0 };
+export const ZERO_IMPOSTOS: ImpostosCalculados = { iss: 0, icms: 0, pis: 0, cofins: 0, cpp: 0, dasMei: 0, dasSimples: 0, irpj: 0, csll: 0 };
 
 export interface EntradaImpostos {
   regime: TaxRegime | null;
@@ -207,6 +212,7 @@ export function impostosSobreFaturamento(e: EntradaImpostos): ResultadoImpostos 
         total.cpp += partes.cpp;
         total.iss += partes.iss;
         total.icms += partes.icms;
+        total.dasSimples += TRIBUTOS_SIMPLES.reduce((soma, t) => soma + partes[t], 0);
       }
       if (foraDoSublimite) {
         total.iss += iss(e.servicosCents);
