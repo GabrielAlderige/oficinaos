@@ -93,6 +93,14 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
+
+	# sem Cache-Control o navegador inventa um prazo (10% da idade do arquivo)
+	# e mostra a landing velha por horas depois de publicar. Tudo revalida
+	# (304 barato pelo ETag), menos o que o Astro gera com hash no nome
+	@siteHash path /_astro/*
+	header @siteHash Cache-Control "public, max-age=31536000, immutable"
+	@siteResto not path /_astro/* /api/*
+	header @siteResto Cache-Control "no-cache"
 }
 
 # www.<dominio> → <dominio>: um endereço só para o Google e para o link
