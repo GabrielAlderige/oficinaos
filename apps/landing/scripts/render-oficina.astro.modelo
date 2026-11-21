@@ -1,0 +1,38 @@
+---
+// TEMPORÁRIA: só para gerar os posters da oficina 3D (apagar antes do build)
+---
+<html lang="pt-BR"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400..700&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:transparent}canvas{display:block}astro-dev-toolbar{display:none!important}</style></head>
+<body><canvas id="c"></canvas>
+<script>
+import { Oficina } from '../scripts/oficina3d';
+const q = new URLSearchParams(location.search);
+const w = Number(q.get('w') || 1600), h = Number(q.get('h') || 708);
+const c = document.getElementById('c') as HTMLCanvasElement;
+c.style.width = w + 'px';
+c.style.height = h + 'px';
+(async () => {
+  await document.fonts.load('600 40px "Reddit Sans"');
+  await document.fonts.load('400 40px "Reddit Sans"');
+  const o = new Oficina(c, (q.get('modo') as 'heroi' | 'cena') || 'heroi');
+  o.tomada = Number(q.get('tomada') || 0);
+  o.enquadre = { x: Number(q.get('ex') || 0), y: Number(q.get('ey') || 0) };
+  const zoom = Number(q.get('zoom') || 1);
+  o.camera.zoom = zoom;
+  o.camera.giro = Number(q.get('giro') || 0);
+  o.camera.sobe = Number(q.get('sobe') || 0);
+  o.redimensionar();
+  o.quadro(Number(q.get('p') || 0.72));
+  (window as any).__webp = c.toDataURL('image/webp', Number(q.get('q') || 0.86));
+  // o cartão de compartilhamento: a oficina sobre o chão escuro da página, em JPG
+  const j = document.createElement('canvas');
+  j.width = c.width; j.height = c.height;
+  const g = j.getContext('2d')!;
+  g.fillStyle = '#0d0c0e'; g.fillRect(0, 0, j.width, j.height);
+  g.drawImage(c, 0, 0);
+  (window as any).__jpg = j.toDataURL('image/jpeg', 0.86);
+  (window as any).__pronto = true;
+})();
+</script>
+</body></html>

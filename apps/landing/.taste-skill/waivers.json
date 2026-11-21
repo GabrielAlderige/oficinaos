@@ -1,0 +1,7 @@
+[
+  { "check": "phone-number", "target": "div.hero-text.hero__in > div.hero__head > div.btn-row > a.btn.btn--secondary", "reason": "o número é o WhatsApp comercial real do OficinaOS, dado pelo cliente; não é um número inventado" },
+  { "check": "shader-lint", "target": "_astro/oficina3d", "reason": "'#include <common>' é a diretiva de chunk do three.js, trocada pelo código antes de compilar; não é um identificador GLSL" },
+  { "check": "copy-headings", "target": "h2#painel-h", "reason": "a página é em português; a heurística de substantivos do checador é em inglês (os títulos nomeiam OS, orçamento, Pix, planos)" },
+  { "check": "scroll-reveal", "target": "h2#sem-ligar-h", "reason": "é o momento letters-assemble sorteado pela própria skill (moments.mjs pick), montado como a referência dele manda, dentro da seção data-moment" },
+  { "check": "text-only", "target": "section#perguntas", "reason": "FAQ sem imagem é permitido pela própria skill (sections.md: uma vez por página, sem vizinho sem imagem)" }
+]

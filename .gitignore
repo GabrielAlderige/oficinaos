@@ -38,3 +38,8 @@ Thumbs.db
 /ferramentas/tutoriais/cache-voz/
 /ferramentas/tutoriais/tmp/
 __pycache__/
+
+# landing: as conferências da skill de design (tasteskill) geram fotos e perfis do Chrome;
+# ficam só o sorteio e as dispensas (os .json)
+apps/landing/.taste-skill/*
+!apps/landing/.taste-skill/*.json

@@ -1,1054 +1,785 @@
 ---
-import '../styles/landing.css';
-
 /**
- * A landing do OficinaOS (E42).
+ * A landing do OficinaOS (refeita em 21/11/2026).
  *
- * Regras que valem aqui tanto quanto no produto: **nada de dado fictício
- * apresentado como real**. Não há depoimento inventado, logo de cliente que
- * não existe, número de oficinas atendidas nem "economize 30% do seu tempo".
- * Os números desta página saem do banco de verdade (as fichas de carro) ou da
- * tabela de planos. O que a página promete é exatamente o que o sistema faz
- * hoje — e o que ainda não faz está escrito, na seção de perguntas.
+ * Feita com a skill tasteskill 2.5 (leonxlnx/taste-skill): o kit dela mora em public/assets e é
+ * carregado como arquivo, como a skill pede para projetos com framework. O plano e o sorteio estão no
+ * comentário do topo do <body>.
  *
- * Não há seção de depoimentos enquanto não houver cliente de verdade para
- * citar com nome e autorização: citar qualquer coisa seria inventar. No lugar
- * dela fica o convite para as primeiras oficinas.
+ * A regra da casa continua valendo: nada de dado fictício apresentado como real. Sem depoimento, sem
+ * logo de cliente, sem número de oficinas atendidas. Os números saem do banco (as fichas de carro) ou
+ * da tabela de planos; o que o sistema ainda não faz está escrito nas perguntas.
  */
 const APP_URL = import.meta.env.PUBLIC_APP_URL ?? 'https://app.oficinaosbr.cloud';
+const SITE = 'https://oficinaosbr.cloud';
 
-/** Comercial: o número oficial do OficinaOS, (35) 99755-8675. */
+/** Comercial: o número oficial do OficinaOS. */
 const WHATSAPP = '5535997558675';
 const zap = (texto: string) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`;
 
-const dores = [
-  {
-    titulo: 'O orçamento some na conversa',
-    texto:
-      'Você manda por áudio, o cliente some, volta três dias depois perguntando "quanto era mesmo?". E ninguém sabe o que foi combinado.',
-  },
-  {
-    titulo: 'A entrega vira discussão',
-    texto:
-      'O risco no para-choque já estava lá? O cliente jura que não. Sem foto da entrada, quem perde é sempre a oficina.',
-  },
-  {
-    titulo: 'O caderno não fecha o mês',
-    texto:
-      'Quanto entrou, quanto falta receber, quanto o mecânico ganhou de comissão. Descobrir isso leva um domingo inteiro.',
-  },
+const TITULO = 'OficinaOS: sistema para oficina mecânica com orçamento aprovado pelo celular';
+const DESCRICAO =
+  'Ordem de serviço com fotos, orçamento que o cliente aprova pelo WhatsApp, estoque, Pix e financeiro. Implantação grátis e 30 dias para testar, sem cartão.';
+
+/** a ação principal: as mesmas palavras no menu, no herói, no fechamento e na barra do celular */
+const ACAO = 'Começar o teste grátis';
+const ACAO_URL = `${APP_URL}/criar-conta`;
+
+/* ---------------- a janela do painel: as OS do dia, com os status do próprio sistema ---------------- */
+type Tom = 'open' | 'work' | 'done' | 'you';
+const ordens: { placa: string; carro: string; servico: string; status: string; tom: Tom; ha: string }[] = [
+  { placa: 'ABC1D23', carro: 'Corolla 2015', servico: 'Pastilha de freio', status: 'Aguardando aprovação', tom: 'you', ha: '2 min' },
+  { placa: 'QRS4T56', carro: 'Onix 2019', servico: 'Revisão de 40 mil km', status: 'Em execução', tom: 'work', ha: '18 min' },
+  { placa: 'FJK2B90', carro: 'HB20 2020', servico: 'Troca de embreagem', status: 'Aguardando peça', tom: 'work', ha: '41 min' },
+  { placa: 'PLM8C14', carro: 'Strada 2022', servico: 'Alinhamento e balanceamento', status: 'Aprovada', tom: 'done', ha: '1 h' },
+  { placa: 'GHD3E77', carro: 'Gol 2015', servico: 'Barulho na suspensão', status: 'Em diagnóstico', tom: 'open', ha: '1 h' },
+  { placa: 'MNB6F21', carro: 'Civic 2017', servico: 'Troca de óleo e filtro', status: 'Finalizada', tom: 'done', ha: '2 h' },
+  { placa: 'KTR5A30', carro: 'Sandero 2018', servico: 'Correia dentada', status: 'Entregue', tom: 'done', ha: '3 h' },
+  { placa: 'BCV7H45', carro: 'Hilux 2021', servico: 'Freio traseiro', status: 'Aberta', tom: 'open', ha: '3 h' },
+  { placa: 'RTE1J62', carro: 'Polo 2023', servico: 'Ar-condicionado fraco', status: 'Aguardando aprovação', tom: 'you', ha: '4 h' },
+  { placa: 'XYP0K88', carro: 'Kwid 2020', servico: 'Bateria nova', status: 'Entregue', tom: 'done', ha: '5 h' },
+  { placa: 'LMN2P19', carro: 'Renegade 2019', servico: 'Injeção eletrônica', status: 'Em diagnóstico', tom: 'open', ha: '6 h' },
 ];
 
-const passos = [
+/* a história da página: o mesmo carro (o Corolla ABC1D23 do exemplo) passando pela oficina, capítulo a capítulo */
+const capitulos = [
   {
-    numero: '01',
-    titulo: 'O carro chega',
-    texto:
-      'Busque pela placa — antiga ou Mercosul, tanto faz. Abra a OS e faça o check-in com fotos do estado do veículo.',
-    detalhe: 'Seis toques, do balcão.',
+    rotulo: 'Abertura', titulo: '', fato: '',
+    texto: 'O cliente aprova o orçamento pelo celular e a ordem de serviço muda sozinha na sua tela. A partir de R$ 149 por mês, com 30 dias grátis.',
+    alt: 'A oficina em 3D vista de fora: o elevador laranja, o balcão com o monitor e o carro chegando pela rua',
   },
   {
-    numero: '02',
-    titulo: 'Você monta o orçamento',
-    texto:
-      'Serviços e peças do seu catálogo, com o total recalculando ao vivo. Marque o que é necessário e o que é recomendado.',
-    detalhe: 'Anexe a foto ou o vídeo da peça gasta: ele vende sozinho.',
+    rotulo: 'Check-in', titulo: 'O carro chega e já entra no sistema', fato: 'Seis toques, do balcão',
+    texto: 'Busque pela placa, antiga ou Mercosul. O check-in leva fotos do estado do carro: o risco que já estava lá não vira discussão na entrega.',
+    alt: 'O Corolla entrando na oficina pela rua, com o mecânico esperando ao lado do elevador',
   },
   {
-    numero: '03',
-    titulo: 'O cliente aprova pelo celular',
-    texto:
-      'Um link pelo WhatsApp. Ele vê as fotos, aprova item a item e confirma. A OS muda para aprovada sozinha e a peça já fica reservada.',
-    detalhe: 'Sem login, sem app, sem ligar para ninguém.',
+    rotulo: 'Orçamento', titulo: 'Você monta o orçamento em minutos', fato: 'A OS 128 vai para Aguardando aprovação',
+    texto: 'Serviços e peças do seu catálogo, com o total recalculando ao vivo. Marque o que é necessário e o que é recomendado.',
+    alt: 'O monitor do balcão com a OS 128 do Corolla: pastilha de freio, mão de obra e troca de óleo',
   },
   {
-    numero: '04',
-    titulo: 'Você executa e entrega',
-    texto:
-      'Baixa de estoque na finalização, aviso de "veículo pronto" no WhatsApp, pagamento no Pix e assinatura na tela.',
-    detalhe: 'Com foto da saída, se você quiser.',
+    rotulo: 'Aprovação', titulo: 'O cliente aprova pelo celular', fato: 'Sem ligar para ninguém',
+    texto: 'Um link no WhatsApp. Ele vê as fotos, aprova item a item e confirma, sem login e sem instalar nada. A OS muda sozinha na sua tela.',
+    alt: 'O celular do cliente com o orçamento de R$ 460 aprovado',
   },
-];
-
-/** Só o que TEM tela hoje. Fornecedores e compras ficaram para depois. */
-const modulos = [
-  { titulo: 'Ordem de serviço', texto: 'Check-in com fotos e vídeo da volta no carro, itens com total ao vivo, trilha do próximo passo e impressão.' },
-  { titulo: 'Orçamento por link', texto: 'Aprovação parcial, prova de quem autorizou, foto e vídeo do defeito.' },
-  { titulo: 'Agenda', texto: 'Dia, semana e mês, uma coluna por mecânico, aviso de conflito e check-in que abre a OS.' },
-  { titulo: 'Estoque', texto: 'Custo médio, reserva na aprovação, baixa na finalização e alerta de mínimo.' },
-  { titulo: 'Ficha do carro', texto: 'Óleo, torque, fluido e pneu — com a página do manual de onde o valor saiu.' },
-  { titulo: 'Financeiro', texto: 'A receber, fluxo de caixa, despesas do mês e lucro estimado.' },
-  { titulo: 'Pix na hora', texto: 'QR Code com o valor já dentro. Cai direto na sua conta, sem intermediário e sem taxa nossa.' },
-  { titulo: 'Comissão', texto: 'Percentual por oficina, por mecânico ou por serviço. Ganha conforme o cliente paga.' },
-  { titulo: 'Relatórios', texto: 'Faturamento, lucro, peças e mecânicos — com planilha que abre no Excel em português.' },
-  { titulo: 'Pós-venda', texto: 'A fila de quem chamar hoje, com a mensagem pronta. Avaliação no Google depois da entrega.' },
-  { titulo: 'No celular', texto: 'O mecânico instala e vê só os carros dele, com cronômetro. Sem ver valor nenhum.' },
-  { titulo: 'Nota de serviço', texto: 'Monta a nota com o ISS por dentro. Hoje em simulação — veja as perguntas.' },
+  {
+    rotulo: 'Execução', titulo: 'A peça já fica reservada', fato: 'O elevador sobe com tudo combinado',
+    texto: 'Aprovou, o estoque reserva. O mecânico vê só os carros dele no celular, com cronômetro e sem nenhum valor.',
+    alt: 'O Corolla no elevador e o mecânico ao lado, com o sinal verde aceso',
+  },
+  {
+    rotulo: 'Entrega', titulo: 'Pix na hora e assinatura na tela', fato: 'R$ 460 recebidos às 17:42',
+    texto: 'O QR já sai com o valor dentro e cai direto na sua conta, sem taxa nossa. O cliente assina na tela e o carro sai com foto.',
+    alt: 'A oficina vista de fora com o Corolla saindo pela rua depois do Pix pago',
+  },
 ];
 
 const planos = [
   {
-    code: 'TURBO',
-    nome: 'Turbo',
-    mensal: 149,
-    anual: 1490,
-    para: 'A oficina de até 3 pessoas',
-    inclui: [
-      'Ordem de serviço e check-in com fotos',
-      'Orçamento por link, aprovado no celular',
-      'Agenda e estoque com custo médio',
-      'Financeiro: a receber e fluxo de caixa',
-      'Pix na hora e assinatura na entrega',
-      'Ficha do carro e app no celular',
-    ],
-    limites: '3 usuários · 150 OS por mês · 5 GB',
+    nome: 'Turbo', mensal: 149, anual: 1490, para: 'Até 3 pessoas e 150 OS por mês', usa: ['pix', 'whatsapp'],
+    inclui: ['OS e orçamento pelo celular', 'Agenda, estoque e Pix na hora', 'Financeiro e ficha do carro', 'App do mecânico'],
+    limites: '3 usuários · 150 OS por mês',
   },
   {
-    code: 'SUPERCHARGER',
-    nome: 'Supercharger',
-    mensal: 279,
-    anual: 2790,
-    para: 'Quem quer entender a oficina',
-    destaque: true,
-    inclui: [
-      'Tudo do Turbo',
-      'Comissão do mecânico',
-      'Relatórios e exportação',
-      'Pacotes de serviço',
-      'Vídeo do defeito no orçamento',
-    ],
-    limites: '8 usuários · OS ilimitada · 25 GB',
+    nome: 'Supercharger', mensal: 279, anual: 2790, para: 'Até 8 pessoas, OS sem limite', destaque: true, usa: ['pix', 'whatsapp', 'excel'],
+    inclui: ['Tudo do Turbo', 'Comissão do mecânico', 'Relatórios e pacotes de serviço', 'Vídeo do defeito no orçamento'],
+    limites: '8 usuários · OS ilimitada',
   },
   {
-    code: 'NITRO',
-    nome: 'Nitro',
-    mensal: 499,
-    anual: 4990,
-    para: 'Quem quer o sistema trabalhando sozinho',
-    inclui: [
-      'Tudo do Supercharger',
-      'Pesquisa de peças pelo carro da OS',
-      'WhatsApp oficial, com as respostas na tela',
-      'Automações diárias',
-    ],
-    limites: 'Usuários ilimitados · 100 GB',
-  },
-];
-
-/** A oferta Oficina Pronta (D92): o que a oficina recebe, em quatro cartões. */
-const oferta = [
-  {
-    titulo: 'Implantação grátis',
-    texto: 'Até 1 hora, na oficina ou por vídeo. Seus clientes, serviços e peças cadastrados, e a primeira OS feita junto.',
-  },
-  {
-    titulo: '30 dias para testar',
-    texto: 'Com tudo liberado, contados a partir da implantação — e não do cadastro.',
-  },
-  {
-    titulo: 'Sem cartão, sem fidelidade',
-    texto: 'Você não deixa cartão nenhum para testar e cancela quando quiser.',
-  },
-  {
-    titulo: 'Garantia no 1º mês',
-    texto: 'Pagou e não gostou do primeiro mês? Devolvemos o valor inteiro.',
+    nome: 'Nitro', mensal: 499, anual: 4990, para: 'Pessoas sem limite, o sistema trabalhando sozinho', usa: ['pix', 'whatsapp', 'excel'],
+    inclui: ['Tudo do Supercharger', 'Pesquisa de peças pelo carro', 'WhatsApp oficial no sistema', 'Automações diárias'],
+    limites: 'Usuários ilimitados',
   },
 ];
 
 const perguntas = [
+  { q: 'Precisa instalar alguma coisa?', a: 'Não. Funciona no navegador do computador e do celular. O mecânico adiciona à tela inicial e usa como aplicativo, sem loja nenhuma.' },
+  { q: 'Emite nota fiscal?', a: 'Ainda não envia para a prefeitura. O sistema monta a nota do serviço com o ISS por dentro, e a tela avisa isso em cada nota. A emissão de verdade está no plano.' },
+  { q: 'O WhatsApp é automático?', a: 'O sistema escreve a mensagem e abre a conversa no seu número. No Nitro, com a conta oficial da Meta, as respostas do cliente chegam dentro do sistema.' },
+  { q: 'Como funciona o teste grátis?', a: '30 dias no Nitro, sem cartão, contados da implantação ou do primeiro orçamento enviado. No fim você escolhe o plano, ou não paga nada.' },
+  { q: 'Meus dados ficam presos aí?', a: 'Não. Tudo sai em planilha quando você quiser. Se o pagamento atrasar, o sistema trava a escrita, nunca a leitura.' },
+];
+
+const brl = (n: number) => n.toLocaleString('pt-BR');
+const FERRAMENTA: Record<string, string> = { pix: 'Pix', whatsapp: 'WhatsApp', excel: 'planilha do Excel' };
+
+/* SEO: os dados estruturados que o Google lê (o produto com os três preços, a empresa e as perguntas) */
+const jsonLd = [
   {
-    q: 'Precisa instalar alguma coisa?',
-    a: 'Não. Funciona no navegador do computador e do celular. O mecânico adiciona à tela inicial do telefone dele e usa como aplicativo, sem baixar nada de loja nenhuma.',
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'OficinaOS',
+    applicationCategory: 'BusinessApplication',
+    applicationSubCategory: 'Sistema para oficina mecânica',
+    operatingSystem: 'Web, Android, iOS',
+    url: SITE,
+    description: DESCRICAO,
+    inLanguage: 'pt-BR',
+    offers: planos.map((p) => ({
+      '@type': 'Offer',
+      name: `Plano ${p.nome}`,
+      price: p.mensal,
+      priceCurrency: 'BRL',
+      url: `${SITE}/#planos`,
+      category: 'Assinatura mensal',
+    })),
+    featureList: [
+      'Ordem de serviço com check-in por fotos',
+      'Orçamento aprovado pelo cliente no celular',
+      'Vídeo do defeito no orçamento',
+      'Agenda por mecânico',
+      'Estoque com reserva e custo médio',
+      'Pix com QR Code',
+      'Ficha do carro com óleo e torque de 304 modelos',
+      'Comissão do mecânico e relatórios',
+    ],
   },
   {
-    q: 'Emite nota fiscal?',
-    a: 'Ainda não de verdade. O sistema monta a nota do serviço e mostra o ISS por dentro, mas **não envia para a prefeitura** — e a tela avisa isso em cima de cada nota. Está no plano, por emissor terceirizado. Se emitir nota é o seu problema número um, é melhor você saber agora.',
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'OficinaOS',
+    url: SITE,
+    logo: `${SITE}/icone-512.png`,
+    contactPoint: { '@type': 'ContactPoint', contactType: 'sales', availableLanguage: 'Portuguese', url: zap('Oi! Vim do site do OficinaOS.') },
   },
   {
-    q: 'E o WhatsApp, é automático?',
-    a: 'Sem configurar nada, o sistema escreve a mensagem e abre a conversa — quem aperta enviar é você, do seu número. Quem assina o Nitro conecta a conta oficial da Meta e aí as respostas do cliente chegam dentro do sistema. Nunca usamos biblioteca não oficial: é o que mantém o número da oficina seguro.',
-  },
-  {
-    q: 'Meus mecânicos vão ver quanto a peça custou?',
-    a: 'Não. O papel Mecânico não recebe custo nem financeiro — e isso é decidido no servidor, não escondido na tela. São seis papéis: dono, administrador, gerente, atendente, mecânico e financeiro.',
-  },
-  {
-    q: 'Meus dados ficam presos aí?',
-    a: 'Não. Relatórios, clientes e financeiro saem em planilha a qualquer momento. E se você atrasar o pagamento, o sistema trava a escrita mas **nunca a leitura**: seus dados continuam visíveis e exportáveis.',
-  },
-  {
-    q: 'Como funciona o vídeo do defeito?',
-    a: 'O mecânico grava pelo celular (até 60 segundos) ou escolhe um vídeo da galeria. O sistema prepara o vídeo para tocar em qualquer aparelho, iPhone ou Android, e ele aparece no link do orçamento e na página de acompanhar o carro. Também dá para mandar o arquivo direto no WhatsApp do cliente. O vídeo fica guardado até **7 dias depois da resposta do cliente** e então sai do servidor: quem quiser guardar, baixa antes. Está nos planos Supercharger e Nitro. Já a foto com círculo e seta no defeito vale para todos os planos.',
-  },
-  {
-    q: 'Como funciona o teste grátis?',
-    a: 'São **30 dias no plano Nitro**, o mais completo, sem cartão. Eles só começam a contar quando o sistema está funcionando: no dia da implantação ou no primeiro orçamento que você mandar. Se nada disso acontecer, o teste começa sozinho 15 dias depois do cadastro. No fim, você escolhe o plano — ou não, e não paga nada.',
-  },
-  {
-    q: 'O que entra na implantação grátis?',
-    a: 'Até 1 hora, na sua oficina ou por chamada de vídeo: os clientes e carros que estão aí agora, os 10 serviços e as 10 peças que mais saem (com preço), o logo e o WhatsApp da oficina, o aplicativo no celular do dono e dos mecânicos, e a **primeira OS de verdade feita junto**. Se você usa planilha ou outro sistema, a gente traz os dados de lá também.',
-  },
-  {
-    q: 'E se eu pagar e não gostar?',
-    a: 'Se não gostar no **primeiro mês pago**, devolvemos o valor inteiro. É só pedir pelo WhatsApp ou pelo e-mail. Sem fidelidade e sem multa: você cancela quando quiser, pela própria tela de assinatura.',
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: perguntas.map((p) => ({ '@type': 'Question', name: p.q, acceptedAnswer: { '@type': 'Answer', text: p.a } })),
   },
 ];
+
+const seta = '<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg>';
 ---
 
-<html lang="pt-BR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OficinaOS — o cliente aprova o orçamento pelo celular</title>
-    <meta
-      name="description"
-      content="Sistema para oficina mecânica: ordem de serviço com fotos, orçamento que o cliente aprova pelo WhatsApp, estoque, financeiro e a ficha do carro com óleo e torque de 304 modelos."
-    />
-    <meta name="theme-color" content="#0d0c0e" />
-    <link rel="icon" href="/favicon.ico" sizes="48x48" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="canonical" href="https://oficinaosbr.cloud/" />
-    <meta property="og:title" content="OficinaOS — o cliente aprova o orçamento pelo celular" />
-    <meta
-      property="og:description"
-      content="Do check-in com foto à entrega assinada. O orçamento vai por link e volta aprovado, sem ninguém ligar para ninguém."
-    />
-    <meta property="og:type" content="website" />
-    <meta property="og:locale" content="pt_BR" />
-    <meta property="og:image" content="https://oficinaosbr.cloud/og.jpg" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:card" content="summary_large_image" />
-  </head>
+<!doctype html>
+<html lang="pt-BR" data-type="software" data-radius="soft" data-ground="sand" data-buttons="pill" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{TITULO}</title>
+<meta name="description" content={DESCRICAO}>
+<link rel="canonical" href={`${SITE}/`}>
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="OficinaOS">
+<meta property="og:url" content={`${SITE}/`}>
+<meta property="og:title" content="OficinaOS: o cliente aprova o orçamento pelo celular">
+<meta property="og:description" content="Do check-in com foto à entrega assinada. O orçamento vai por link no WhatsApp e volta aprovado, sem ninguém ligar para ninguém.">
+<meta property="og:image" content={`${SITE}/share.jpg`}>
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A oficina em 3D vista de fora, com o elevador laranja, o balcão e o carro chegando pela rua">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0d0c0e">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
 
-  <body>
-    <a class="sr-only focus:not-sr-only focus:absolute focus:m-3 focus:rounded focus:bg-surface focus:px-4 focus:py-2" href="#conteudo">
-      Pular para o conteúdo
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/system.css">
+<link rel="stylesheet" href="/assets/ui/cards.css">
+<link rel="stylesheet" href="/assets/motion/motion.css">
+<link rel="stylesheet" href="/assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="/assets/layout/layout.css">
+<link rel="stylesheet" href="/assets/icons/icon.css">
+<style is:inline>
+:root {
+  --p-bg: #0d0c0e; --p-surface: #17151a; --p-ink: #f4f1ee; --p-muted: #a49da6;
+  --p-accent: #ff8244; --p-accent-ink: #0d0c0e; --p-action: #ff8244; --p-action-ink: #0d0c0e;
+  --p-inv-bg: #f4f1ee; --p-inv-surface: #e1dedc; --p-inv-ink: #0d0c0e; --p-inv-muted: #5a5859;
+  --p-inv-accent: #0d0c0e; --p-inv-accent-ink: #f4f1ee; --p-inv-action: #0d0c0e; --p-inv-action-ink: #f4f1ee;
+  --font-display: "Reddit Sans", system-ui, sans-serif;
+  --font-text: "Reddit Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.03em;
+  --display-tracking-xl: -0.04em;
+}
+</style>
+<link rel="stylesheet" href="/assets/ui/base.css">
+<link rel="stylesheet" href="/assets/ui/window/fragment.css">
+<script is:inline>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script is:inline src="/assets/backgrounds/backgrounds.js"></script>
+<script is:inline>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="/assets/moments/moments.js">
+<link rel="modulepreload" href="/assets/moments/lib.js">
+<link rel="modulepreload" href="/assets/moments/liquid-type/moment.js">
+<link rel="preload" as="image" href="/oficina/cap-0.webp" fetchpriority="high">
+
+<!-- page CSS: só o que fica dentro de um visual e o kit não tem -->
+<style is:inline>
+/* ---- a janela do painel (app-frame) ---- */
+.app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+.app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+@media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media (max-width: 1023px) {
+  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .app__pane--list { max-height: 252px; }
+  .app > .app__pane--list::after { display: none; }
+  .app .ui-win__side { display: none; }
+  .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+}
+@media (max-width: 639px) {
+  .app.ui { grid-template-rows: minmax(0, 1fr); }
+  .app > .app__pane--list { display: none; }
+  .app > .app__pane + .app__pane { border-top: 0; }
+}
+/* a OS aberta: o detalhe dentro do painel da direita */
+.os { display: grid; gap: 14px; padding: 18px 22px 72px; font-size: 13px; color: var(--u-ink); }
+.os__top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.os__top b { font-size: 16px; font-weight: 500; }
+.os__chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 99px; font-size: 12px; font-weight: 500; background: color-mix(in oklab, #ffb020 18%, transparent); color: #ffb020; transition: background .4s, color .4s; }
+.os__chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.os__chip.is-ok { background: color-mix(in oklab, #3fd17a 18%, transparent); color: #3fd17a; }
+.os__fotos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.os__foto { aspect-ratio: 4 / 3; border-radius: 8px; background: linear-gradient(160deg, #2a2730, #1b191f); display: grid; place-items: center; color: var(--u-muted); }
+.os__foto svg { width: 58%; }
+.os__itens { display: grid; }
+.os__grupo { font-size: 12px; color: #a29da6; padding: 8px 0 2px; }
+.os__item { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--u-line); }
+.os__item span:nth-child(2) { color: #a29da6; font-size: 12px; }
+.os__item b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.os__item.is-off { opacity: .55; }
+.os__total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 4px; }
+.os__total b { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.os__acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.os__btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 99px; font-size: 13px; font-weight: 500; border: 1px solid var(--u-border); color: var(--u-ink); transition: transform .2s, background .3s, color .3s; }
+.os__btn--zap { background: #25d366; border-color: #25d366; color: #06230f; }
+.os__btn.is-press { transform: scale(.96); }
+.os__btn.is-sent { background: transparent; color: #25d366; }
+.os__aviso { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in oklab, #3fd17a 12%, var(--u-bg)); color: var(--u-ink); opacity: 0; transform: translateY(6px); transition: opacity .4s, transform .4s; }
+.os__aviso.is-on { opacity: 1; transform: none; }
+.os__aviso i { width: 22px; height: 22px; border-radius: 50%; background: #3fd17a; display: grid; place-items: center; color: #06230f; font-style: normal; font-size: 12px; flex: none; }
+
+/* ---- o celular com o vídeo do defeito ---- */
+.cel { position: absolute; left: 50%; top: 24px; translate: -50% 0; width: 280px; border-radius: 40px; padding: 10px; background: #1c1b1f; box-shadow: 0 30px 60px -20px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .06); }
+.cel__tela { border-radius: 31px; overflow: hidden; background: #f6f3ee; color: #1c1c1a; }
+.cel__topo { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; font-size: 12px; font-weight: 500; background: #fff; }
+.cel__topo i { width: 22px; height: 22px; border-radius: 50%; background: #ff8244; }
+.cel__corpo { padding: 12px 14px 18px; display: grid; gap: 8px; font-size: 13px; }
+.cel__corpo video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: #000; display: block; }
+.cel__corpo, .cel__item { background: #f6f3ee; color: #1c1c1a; }
+.cel__item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e6e1da; }
+
+/* ---- a ficha do carro ---- */
+.ficha { position: absolute; inset: 24px 24px auto 24px; display: grid; gap: 4px; padding: 22px 24px; border-radius: var(--r-lg); background: var(--u-bg); border: 1px solid var(--u-border); box-shadow: var(--u-shadow); color: var(--u-ink); font-size: 14px; }
+.ficha__busca { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--u-border); color: var(--u-muted); margin-bottom: 8px; }
+.ficha__busca b { color: var(--u-ink); font-weight: 500; }
+.ficha__linha { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 12px 0; border-bottom: 1px solid var(--u-line); }
+.ficha__linha dt { color: var(--u-muted); }
+.ficha__linha dd { margin: 0; text-align: right; font-weight: 500; }
+.ficha__linha small { grid-column: 1 / -1; color: var(--u-muted); font-size: 12px; font-family: var(--font-mono); }
+
+/* ---- o bento de recursos: as peças desenhadas dentro dos painéis ---- */
+#recursos .panel { --p-h: 300px; }
+.peca { position: absolute; left: 24px; right: 24px; top: 32px; display: grid; gap: 8px; padding: 16px; border-radius: 14px; background: var(--u-bg); border: 1px solid var(--u-border); box-shadow: var(--u-shadow); color: var(--u-ink); font-size: 13px; }
+.peca--larga { right: 24px; }
+.agenda { display: grid; grid-template-columns: 44px repeat(2, 1fr); gap: 6px; }
+.agenda__cab { font-size: 12px; color: var(--u-muted); padding-bottom: 4px; }
+.agenda__hora { font: 500 11px/28px var(--font-mono); color: #a29da6; }
+.agenda__slot { min-height: 28px; border-radius: 6px; padding: 5px 8px; font-size: 12px; line-height: 18px; }
+.agenda__slot.a { background: color-mix(in oklab, #ff8244 22%, transparent); color: #ffb48d; }
+.agenda__slot.b { background: color-mix(in oklab, #7aa7ff 20%, transparent); color: #b8cfff; }
+.agenda__slot.c { background: color-mix(in oklab, #3fd17a 18%, transparent); color: #8fe5b2; }
+.agenda__slot.x { outline: 1px dashed #ffb020; color: #ffb020; }
+.peca { align-content: start; bottom: -48px; border-bottom: 0; }
+.peca__barras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; height: 72px; padding-bottom: 6px; }
+.peca__barras i { display: block; height: calc(var(--v) * 100%); border-radius: 6px 6px 2px 2px; background: color-mix(in oklab, #ff8244 70%, transparent); }
+.peca__linha { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--u-line); }
+.peca__linha:last-child { border-bottom: 0; }
+.peca__linha b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.peca__tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: color-mix(in oklab, #ffb020 18%, transparent); color: #ffb020; }
+.qr { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; }
+.qr svg { width: 92px; height: 92px; border-radius: 8px; background: #fff; padding: 6px; }
+.mec { display: grid; gap: 8px; }
+.mec__cron { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; background: color-mix(in oklab, #ff8244 14%, var(--u-bg)); }
+.mec__cron b { font: 500 18px var(--font-mono); }
+@media (max-width: 639px) {
+  #recursos .panel { --p-h: 160px; }
+  #recursos > .wrap > .grid .panel { --p-h: 112px; }
+  #recursos .card p { display: none; }
+  .peca { left: 16px; right: 16px; top: 16px; }
+
+}
+
+.footer__lei { display: flex; gap: var(--s-5); }
+/* tablet em pé: o que empilha e passa de uma tela ocupa duas; cartões em linha inteira */
+@media (min-width: 640px) and (max-width: 1023px) {
+  #recursos, #planos { --h: 2; }
+  #recursos .grid > .card { grid-column: 1 / -1; }
+  #recursos .panel { --p-h: 220px; }
+  #recursos .card p { display: none; }
+  #form-interesse { grid-template-columns: minmax(0, 1fr); }
+  #form-interesse > * { grid-column: 1 / -1; }
+  .closing__links .grid > .span-4 { grid-column: 1 / -1; }
+  .closing__links .footer__col { grid-column: auto / span 4; }
+  .app .ui-win__age { display: none; }
+  .app .ui-win__st { font-size: 11px; }
+}
+/* no celular, as seções que não cabem numa tela ocupam duas */
+@media (max-width: 639px) {
+  #planos, #perguntas { --hm: 2; }
+  #demonstracao .t-lead, #demonstracao .span-5 > .link, #demonstracao .zap__msg + .zap__msg { display: none; }
+  /* no celular, só os dois campos obrigatórios: nome e WhatsApp */
+  #demonstracao .field:has(#f-oficina), #demonstracao .field:has(#f-email) { display: none; }
+  .planos__cards .card { padding: var(--s-5); }
+  .planos__cards .card > p.muted { display: none; }
+  #recursos h2 .muted { display: none; }
+  .planos__cards .checks li:nth-child(n + 4), .planos__cards > .card > .t-small { display: none; }
+  .planos__cards { row-gap: var(--s-3); }
+  .form-painel { padding: var(--s-6) var(--s-5); }
+  #recursos .peca > :nth-child(n + 3) { display: none; }
+  #os-aberta .os__fotos { display: none; }
+  .footer__legal { flex-direction: column; align-items: flex-start; }
+}
+.form-painel { background: var(--surface); border-radius: var(--r-lg); padding: var(--s-7); }
+@media (min-width: 1024px) { #demonstracao .grid { align-items: stretch; min-height: calc(100svh - var(--padt) - var(--padb) - var(--s-7)); } .form-painel { display: grid; align-content: center; } }
+.zap { display: grid; gap: 10px; padding: 16px; border-radius: var(--r-lg); background: #0b141a; border: 1px solid #22303a; color: #e9edef; }
+.zap__topo { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid #22303a; }
+.zap__topo b { font-weight: 500; }
+.zap__topo span { margin-left: auto; font-size: 13px; color: #8fa0a9; }
+.zap__msg { margin: 0; justify-self: start; max-width: 92%; padding: 10px 12px; border-radius: 4px 12px 12px 12px; background: #202c33; line-height: 1.45; }
+@media (max-width: 639px) { .form-painel { padding: var(--s-5); } }
+
+/* ---- planos ---- */
+.planos__cards { margin-top: var(--s-7); }
+.planos__nome { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.planos__nome .badge { white-space: nowrap; }
+.planos__nome h3 { margin: 0; }
+.link--icone { display: inline-flex; align-items: center; gap: var(--s-2); }
+.card--plan { transition: transform .25s cubic-bezier(.22,1,.36,1), box-shadow .25s; }
+.card--plan:hover { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .card--plan:hover { transform: none; } }
+.planos__usa { display: flex; align-items: center; gap: var(--s-3); margin: 0; }
+.planos__usa .ic { width: 24px; height: 24px; }
+/* ================= a história: a oficina em 3D presa à rolagem =================
+   Sem a classe historia-viva (sem script, sem 3D, "menos movimento"): cada capítulo é um bloco com a sua imagem.
+   Com ela: o palco fica fixo numa tela e a rolagem de seis telas move a câmera e troca o texto. */
+.historia { position: relative; background: var(--p-bg); }
+/* o kit fixa toda seção em uma ou duas telas: a história tem a altura dos seus capítulos */
+main > section.historia { height: auto; min-height: 0; padding: 0; }
+.historia__caps { margin: 0; padding: 0; list-style: none; }
+.cap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s-7); align-items: center;
+       width: min(100% - 2 * var(--gut), 1280px); margin-inline: auto; padding-block: calc(var(--nav) + var(--s-8)) var(--s-8); min-height: 100svh; }
+.cap__foto { width: 100%; height: auto; border-radius: var(--r-lg); aspect-ratio: 16 / 9; object-fit: cover; }
+.cap__rotulo { margin: 0 0 var(--s-4); font: 500 13px/1.4 var(--font-mono); color: var(--p-accent); letter-spacing: .02em; }
+.cap__rotulo span { display: inline-grid; place-items: center; min-width: 30px; height: 22px; padding: 0 6px; margin-right: 6px; border-radius: 6px; background: color-mix(in oklab, var(--p-accent) 16%, transparent); }
+.cap h1 { font: var(--display-weight) clamp(42px, 5.6vw, 80px)/1 var(--font-display); letter-spacing: var(--display-tracking-xl); margin: 0; max-width: 11ch; text-wrap: balance; }
+.cap h2 { font: var(--display-weight) clamp(32px, 3.6vw, 52px)/1.04 var(--font-display); letter-spacing: var(--display-tracking); margin: 0; max-width: 14ch; text-wrap: balance; }
+.cap__lead { margin: var(--s-5) 0 0; font-size: clamp(17px, 1.35vw, 20px); line-height: 1.5; color: color-mix(in oklab, var(--p-ink) 86%, transparent); max-width: 40ch; }
+.cap .btn-row { margin-top: var(--s-6); }
+.cap__fato { display: inline-flex; align-items: center; gap: 8px; margin: var(--s-5) 0 0; padding: 8px 14px; border-radius: 99px; font-size: 14px;
+             background: color-mix(in oklab, var(--p-ink) 8%, transparent); border: 1px solid color-mix(in oklab, var(--p-ink) 14%, transparent); }
+.cap__fato::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3fd17a; box-shadow: 0 0 0 4px color-mix(in oklab, #3fd17a 25%, transparent); }
+.cap .link { display: table; margin-top: var(--s-5); }
+.cap__dica { display: none; }
+.historia__trilha { display: none; }
+@media (max-width: 1023px) {
+  .cap { grid-template-columns: minmax(0, 1fr); gap: var(--s-6); padding-block: calc(var(--nav) + var(--s-7)) var(--s-7); min-height: 0; }
+}
+
+/* ---- ao vivo ---- */
+html.historia-viva main > section.historia { height: calc((var(--caps, 6) + 1) * 100svh); }
+html.historia-viva .historia__palco .loop-pause { z-index: 4; right: max(var(--gut), calc(50% - 640px)); bottom: var(--s-6); }
+html.historia-viva .historia__palco { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+html.historia-viva .historia__palco > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* a sombra que deixa o texto legível sobre a cena: da esquerda no computador, de baixo no celular */
+html.historia-viva .historia__palco::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(90deg, rgb(13 12 14 / .94) 0%, rgb(13 12 14 / .72) 30%, rgb(13 12 14 / 0) 56%),
+              linear-gradient(0deg, rgb(13 12 14 / .9) 0%, rgb(13 12 14 / 0) 22%); }
+html.historia-viva .historia__caps { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+html.historia-viva .cap { position: absolute; inset: 0; display: flex; align-items: center; min-height: 0; padding: var(--nav) 0 0; width: min(100% - 2 * var(--gut), 1280px);
+                          opacity: 0; visibility: hidden; will-change: opacity, transform; }
+html.historia-viva .cap.is-on { visibility: visible; pointer-events: auto; }
+html.historia-viva .cap__texto { width: min(520px, 42vw); }
+html.historia-viva .cap__foto { display: none; }
+html.historia-viva .cap__dica { display: flex; align-items: center; gap: 12px; margin: var(--s-8) 0 0; font-size: 14px; color: var(--p-muted); }
+.cap__rato { width: 22px; height: 34px; border-radius: 12px; border: 2px solid currentColor; position: relative; flex: none; }
+.cap__rato::after { content: ""; position: absolute; left: 50%; top: 7px; width: 3px; height: 7px; margin-left: -1.5px; border-radius: 2px; background: var(--p-accent); animation: rato 1.6s cubic-bezier(.22,1,.36,1) infinite; }
+@keyframes rato { 0% { transform: translateY(0); opacity: 1; } 80% { transform: translateY(10px); opacity: 0; } 100% { opacity: 0; } }
+/* o trilho dos capítulos, à direita */
+html.historia-viva .historia__trilha { display: grid; gap: 6px; position: absolute; z-index: 3; right: max(var(--gut), calc(50% - 640px)); top: 50%; transform: translateY(-50%); }
+.historia__trilha a { display: grid; grid-template-columns: 30px auto; align-items: center; gap: 10px; min-height: 36px; justify-content: end; color: var(--p-muted); text-decoration: none; font-size: 13px; }
+.historia__trilha a span { order: 2; font: 500 12px var(--font-mono); text-align: center; height: 26px; line-height: 26px; border-radius: 8px; border: 1px solid color-mix(in oklab, var(--p-ink) 18%, transparent); transition: background .3s, color .3s, border-color .3s; }
+.historia__trilha a b { font-weight: 500; opacity: 0; transform: translateX(6px); transition: opacity .3s, transform .3s; }
+.historia__trilha a:hover b, .historia__trilha a.is-on b { opacity: 1; transform: none; }
+.historia__trilha a.is-on { color: var(--p-ink); }
+.historia__trilha a.is-on span { background: var(--p-accent); color: var(--p-accent-ink); border-color: var(--p-accent); }
+.historia__trilha a.is-feito span { border-color: var(--p-accent); color: var(--p-accent); }
+@media (max-width: 1023px) {
+  html.historia-viva .historia__palco::after { background: linear-gradient(0deg, rgb(13 12 14 / .96) 0%, rgb(13 12 14 / .85) 34%, rgb(13 12 14 / 0) 62%); }
+  html.historia-viva .cap { align-items: flex-end; padding: 0 0 calc(var(--s-7) + var(--bar, 0px)); }
+  html.historia-viva .cap__texto { width: 100%; }
+  html.historia-viva .cap h1 { font-size: clamp(36px, 10vw, 56px); }
+  html.historia-viva .cap h2 { font-size: clamp(28px, 7.6vw, 40px); }
+  html.historia-viva .cap__lead { font-size: 16px; margin-top: var(--s-4); }
+  html.historia-viva .cap__dica { margin-top: var(--s-5); }
+  html.historia-viva .historia__trilha { grid-auto-flow: column; right: auto; left: 50%; top: calc(var(--nav) + 12px); transform: translateX(-50%); gap: 4px; }
+  .historia__trilha a { grid-template-columns: auto; min-height: 0; }
+  .historia__trilha a b { display: none; }
+  .historia__trilha a span { width: 30px; height: 6px; font-size: 0; line-height: 0; border-radius: 3px; border: 0; background: color-mix(in oklab, var(--p-ink) 22%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .cap__rato::after { animation: none; } }
+
+/* ---- as seções que entram ao rolar (só com script e sem "menos movimento") ---- */
+html.revela-viva [data-revela] { opacity: 0; transform: translateY(36px); }
+</style>
+</head>
+<body>
+<!-- type: software (o OficinaOS é um SaaS para oficina mecânica)
+     v2 (21/11/2026, a pedido do dono): a página abre numa história imersiva, a oficina 3D fixa na tela e a
+     câmera voando por ela com a rolagem (GSAP ScrollTrigger), seis capítulos. Isso passa por cima de regras da
+     skill (cena grande só numa seção, nada preso à rolagem fora dela): o pedido do cliente vale mais.
+     Depois: painel, recursos, planos, demonstração, perguntas e o fechamento; as seções entram ao rolar.
+     moments: liquid-type no h2 do fechamento -->
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Pular para o conteúdo</a>
+    <a class="nav__logo" href="#top">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#ff8244"></circle><path d="M16 8v8l5 3" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"></path></svg>
+      OficinaOS
     </a>
+    <nav class="nav__links" aria-label="Seções">
+      <div class="nav__item"><a class="nav__link" href="#historia">Como funciona</a></div>
+      <div class="nav__item"><a class="nav__link" href="#painel">Painel</a></div>
+      <div class="nav__item"><a class="nav__link" href="#recursos">Recursos</a></div>
+      <div class="nav__item"><a class="nav__link" href="#planos">Planos</a></div>
+      <div class="nav__item"><a class="nav__link" href="#perguntas">Perguntas</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href={`${APP_URL}/entrar`}>Entrar</a>
+      <a class="btn btn--primary" href={ACAO_URL}>{ACAO}</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
+    </button>
+  </div>
+</header>
 
-    <header class="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
-      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5">
-        <span class="flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <svg viewBox="0 0 32 32" class="size-7" aria-hidden="true">
-            <circle cx="16" cy="16" r="14" fill="var(--accent)" />
-            <path d="M16 8v8l5 3" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" />
-          </svg>
-          <span>Oficina<span class="text-accent">OS</span></span>
-        </span>
-        <nav class="hidden items-center gap-6 text-sm text-muted md:flex" aria-label="Seções">
-          <a class="hover:text-foreground" href="#como-funciona">Como funciona</a>
-          <a class="hover:text-foreground" href="#video">Vídeo do defeito</a>
-          <a class="hover:text-foreground" href="#recursos">Recursos</a>
-          <a class="hover:text-foreground" href="#ficha">Ficha do carro</a>
-          <a class="hover:text-foreground" href="#oficina-pronta">Implantação grátis</a>
-          <a class="hover:text-foreground" href="#planos">Planos</a>
-        </nav>
-        <div class="flex items-center gap-2">
-          <a class="hidden text-sm font-medium hover:underline sm:block" href={`${APP_URL}/entrar`}>Entrar</a>
-          <a
-            class="rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition hover:bg-accent-hover"
-            href="#quero-ver"
-          >
-            Quero ver
-          </a>
+<main id="top">
+  <!-- ================= A HISTÓRIA: a oficina em 3D presa à rolagem, um capítulo por tela =================
+       Ao vivo (computador ou celular com placa de vídeo): o palco fica fixo e a câmera voa pela oficina.
+       Sem 3D, sem script ou com "menos movimento": cada capítulo é um bloco com a imagem da sua tomada. -->
+  <section class="historia" id="historia" aria-label="Como o OficinaOS acompanha um carro na oficina">
+    <div class="historia__palco" id="historia-palco">
+      <ol class="historia__caps" role="list">
+        {capitulos.map((c, i) => (
+          <li class={`cap${i === 0 ? ' cap--abertura' : ''}`} data-cap={i}>
+            <div class="cap__texto">
+              {i === 0 ? (
+                <>
+                  <p class="cap__rotulo">Implantação grátis · 30 dias para testar · sem cartão</p>
+                  <h1 id="hero-h">Sistema para oficina mecânica</h1>
+                  <p class="cap__lead">{c.texto}</p>
+                  <div class="btn-row">
+                    <a class="btn btn--primary" href={ACAO_URL}>{ACAO}<Fragment set:html={seta} /></a>
+                    <a class="btn btn--secondary" href={zap('Oi! Vi o OficinaOS no site e quero a implantação grátis na minha oficina.')} target="_blank" rel="noopener">Pedir a implantação grátis</a>
+                  </div>
+                  <p class="cap__dica" aria-hidden="true"><span class="cap__rato"></span>Role e acompanhe um carro pela oficina</p>
+                </>
+              ) : (
+                <>
+                  <p class="cap__rotulo"><span>{String(i).padStart(2, '0')}</span> {c.rotulo}</p>
+                  <h2>{c.titulo}</h2>
+                  <p class="cap__lead">{c.texto}</p>
+                  <p class="cap__fato">{c.fato}</p>
+                  {i === capitulos.length - 1 && <a class="link" href="#planos">Ver os planos</a>}
+                </>
+              )}
+            </div>
+            <img class="cap__foto" src={`/oficina/cap-${i}.webp`} width="1600" height="900" alt={c.alt} loading={i === 0 ? 'eager' : 'lazy'} fetchpriority={i === 0 ? 'high' : undefined}>
+          </li>
+        ))}
+      </ol>
+      <nav class="historia__trilha" aria-label="Capítulos">
+        {capitulos.slice(1).map((c, i) => (
+          <a href={`#historia`} data-ir={i + 1}><span>{String(i + 1).padStart(2, '0')}</span><b>{c.rotulo}</b></a>
+        ))}
+      </nav>
+    </div>
+  </section>
+
+  <!-- ================= APP-FRAME: o painel de verdade ================= -->
+  <section class="section" id="painel" aria-labelledby="painel-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="painel-h">A ordem de serviço inteira em uma tela</h2>
+        <div class="span-6 start-7 stack-3"><p class="muted">Busque pela placa, abra a OS com as fotos do check-in, monte o orçamento e mande pelo WhatsApp. O status muda sozinho quando o cliente responde.</p><a class="link" href="#historia">Ver o caminho do carro</a></div>
+      </div>
+      <div class="ui app fill" role="img" aria-label="O painel do OficinaOS: a lista de ordens de serviço do dia ao lado da OS 128 de um Corolla, com fotos, itens e o botão de enviar o orçamento pelo WhatsApp" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win" data-open="Aberta" data-work="Em execução" data-done="Entregue">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb">Ordens de serviço <i>/</i> <b>Hoje</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Placa</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on">Hoje<em>11</em></span>
+                <span class="ui-win__nav">Aprovar<em>2</em></span>
+                <span class="ui-win__nav">Na oficina<em>4</em></span>
+                <span class="ui-win__nav">Prontas</span>
+                <span class="ui-win__label">Agenda</span>
+                <span class="ui-win__nav">Amanhã</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>Carro</span><span>Serviço</span><span>Status</span><span>Há</span></div>
+                <ul class="ui-win__rows">
+                  {ordens.map((o) => (
+                    <li class="ui-win__row"><span class="ui-avatar" data-tone={o.tom === 'you' ? '1' : o.tom === 'work' ? '3' : o.tom === 'done' ? '4' : '2'}>{o.placa.slice(0, 2)}</span><span class="ui-win__who">{o.placa} · {o.carro}</span><span class="ui-win__sub">{o.servico}</span><span class={`ui-win__st ${o.tom === 'you' ? 'is-you' : o.tom === 'done' ? 'is-done' : ''}`}>{o.status}</span><span class="ui-win__age">{o.ha}</span></li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open" id="os-aberta">
+          <div class="os">
+            <div class="os__top"><b>OS 128 · Corolla 2015 · ABC1D23</b><span class="os__chip" data-os-chip>Aguardando aprovação</span></div>
+            <div class="os__fotos" aria-hidden="true">
+              {[0, 1, 2, 3].map(() => (
+                <div class="os__foto"><svg viewBox="0 0 64 32"><path d="M6 22h52l-2-8-12-2-8-7H22l-8 7-8 2z" fill="currentColor" opacity=".5"/><circle cx="18" cy="24" r="5" fill="currentColor"/><circle cx="46" cy="24" r="5" fill="currentColor"/></svg></div>
+              ))}
+            </div>
+            <div class="os__itens">
+              <div class="os__grupo">Necessário</div>
+              <div class="os__item"><span>Pastilha de freio dianteira</span><span>Peça</span><b>R$ 280,00</b></div>
+              <div class="os__item"><span>Mão de obra · 1,5 h</span><span>Serviço</span><b>R$ 180,00</b></div>
+              <div class="os__grupo">Recomendado</div>
+              <div class="os__item is-off"><span>Troca de óleo 0W-20</span><span>Serviço</span><b>R$ 190,00</b></div>
+            </div>
+            <div class="os__total"><span>Total aprovado</span><b data-os-total>R$ 460,00</b></div>
+            <div class="os__acoes">
+              <span class="os__btn os__btn--zap" data-os-btn>Enviar orçamento pelo WhatsApp</span>
+              <span class="os__btn">Imprimir</span>
+            </div>
+            <div class="os__aviso" data-os-aviso><i>✓</i><span>O cliente aprovou 2 itens pelo celular. A pastilha ficou reservada no estoque.</span></div>
+          </div>
         </div>
       </div>
-    </header>
+    </div>
+  </section>
 
-    <main id="conteudo">
-      <!-- ============== HERO ============== -->
-      <section class="hero-fundo relative overflow-hidden">
-        <div class="mx-auto grid max-w-6xl items-center gap-12 px-5 py-14 lg:grid-cols-[1.05fr_.95fr] lg:py-20">
-          <div class="reveal">
-            <p class="inline-flex items-center gap-2 rounded-full border border-accent/25 bg-accent-soft px-3 py-1 text-xs font-medium text-accent">
-              <span class="pulso inline-block size-1.5 rounded-full bg-accent"></span>
-              Implantação grátis · 30 dias para testar · sem cartão
-            </p>
-            <h1 class="mt-5 text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl lg:text-[3.4rem]">
-              O cliente aprova o orçamento <span class="sublinhado">pelo celular</span>.
-              Você nem precisa ligar.
-            </h1>
-            <p class="mt-5 max-w-xl text-lg text-muted">
-              Do check-in com foto à entrega assinada. O orçamento sai por WhatsApp,
-              o cliente aprova item a item no telefone dele, e a ordem de serviço
-              muda sozinha na sua tela.
-            </p>
-            <div class="mt-8 flex flex-wrap gap-3">
-              <a
-                class="rounded-md bg-accent px-6 py-3.5 text-sm font-medium text-accent-foreground shadow-sm transition hover:-translate-y-0.5 hover:bg-accent-hover hover:shadow-md"
-                href={`${APP_URL}/criar-conta`}
-              >
-                Começar grátis
-              </a>
-              <a
-                class="flex items-center gap-2 rounded-md border border-border bg-surface px-6 py-3.5 text-sm font-medium transition hover:-translate-y-0.5 hover:bg-surface-muted"
-                href={zap('Oi! Vi o OficinaOS no site e quero a implantação grátis na minha oficina.')}
-                target="_blank"
-                rel="noopener"
-              >
-                <svg viewBox="0 0 24 24" class="size-4 fill-[#25D366]" aria-hidden="true">
-                  <path d="M12 2a10 10 0 00-8.6 15L2 22l5.2-1.4A10 10 0 1012 2zm0 18a8 8 0 01-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1112 20zm4.4-6c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.6 6.6 0 01-3.2-2.8c-.1-.2 0-.4.1-.5l.4-.5.2-.4v-.4l-.7-1.7c-.2-.4-.4-.4-.5-.4h-.5a1 1 0 00-.7.3A2.9 2.9 0 006 8.9c0 1.7 1.2 3.3 1.4 3.5a11 11 0 004.3 3.8c1.6.6 2 .5 2.4.5.5 0 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.4-.2z" />
-                </svg>
-                Quero a implantação grátis
-              </a>
-            </div>
-            <p class="mt-3 text-sm text-muted">
-              A gente deixa funcionando na sua oficina, e você só paga se servir.
-              Sem instalar nada: funciona no celular do mecânico e no computador do balcão.
-            </p>
-          </div>
-
-          <!-- celular animado: o momento que vende -->
-          <div class="reveal flutua justify-self-center" style="--atraso:.15s">
-            <div class="celular">
-              <div class="celular-tela">
-                <div class="zap-topo">
-                  <span class="size-6 rounded-full bg-accent"></span>
-                  <span class="text-[11px] font-medium">Auto Center do Marcos</span>
-                </div>
-                <div class="zap-corpo">
-                  <div class="balao" style="--i:0">
-                    Seu orçamento do Corolla ABC-1D23 está pronto 👇
+  <!-- ================= RECURSOS (bento, duas telas): o vídeo e a ficha em cima, o dia a dia embaixo ================= -->
+  <section class="section g2 g2m" id="recursos" aria-labelledby="recursos-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head" data-revela>
+          <h2 id="recursos-h">O resto da oficina, no mesmo sistema. <span class="muted">Do balcão ao fechamento do mês.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6" data-revela>
+            <h3>O vídeo do defeito vai junto</h3>
+            <p>O mecânico grava até 60 segundos da peça gasta. O cliente vê antes do preço, no iPhone ou no Android.</p>
+            <div class="panel" id="video-quadro"><div class="stage stage--fade-b">
+              <div class="cel" role="img" aria-label="O link do orçamento no celular do cliente, com o vídeo do disco de freio riscado e o item Troca de pastilhas por R$ 280">
+                <div class="cel__tela">
+                  <div class="cel__topo"><i></i>Orçamento nº 128 · Gol 2015</div>
+                  <div class="cel__corpo">
+                    <b>O que a oficina viu no seu carro</b>
+                    <video id="video-exemplo" src="/video-exemplo.mp4" poster="/video-exemplo.jpg" muted loop playsinline preload="none" aria-label="Vídeo de demonstração: disco de freio riscado e pastilha gasta"></video>
+                    <div class="cel__item"><span>Troca de pastilhas</span><b>R$ 280</b></div>
                   </div>
-                  <div class="balao link" style="--i:1">
-                    app.oficinaosbr.cloud/orcamento/…
-                  </div>
-                  <div class="cartao-orcamento" style="--i:2">
-                    <p class="text-[10px] tracking-wide text-muted uppercase">Necessário</p>
-                    <label class="item"><span class="caixa marcada"></span> Pastilha de freio dianteira <b>R$ 280</b></label>
-                    <label class="item"><span class="caixa marcada"></span> Mão de obra — 1,5 h <b>R$ 180</b></label>
-                    <p class="mt-2 text-[10px] tracking-wide text-muted uppercase">Recomendado</p>
-                    <label class="item apagado"><span class="caixa"></span> Troca de óleo <b>R$ 190</b></label>
-                    <div class="total"><span>Total aprovado</span><b>R$ 460</b></div>
-                    <div class="botao-aprovar">Aprovar orçamento</div>
-                  </div>
-                  <div class="balao meu" style="--i:3">Aprovado ✓</div>
                 </div>
               </div>
+            </div></div>
+          </article>
+          <article class="card card--row card--open span-6" data-revela>
+            <h3>Óleo e torque de 304 carros</h3>
+            <p>Cada valor vem com o manual e a página de onde saiu: 1.938 especificações de 11 marcas.</p>
+            <div class="panel"><div class="stage stage--fade-b">
+              <dl class="ui ficha" role="img" aria-label="A ficha do Corolla 2015: óleo 0W-20 sintético, torque da roda 103 N·m, fluido DOT 3 e pneu 195/65 R15, cada um com a fonte">
+                <div class="ficha__busca"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5"/></svg><b>Corolla 2015</b></div>
+                <div class="ficha__linha"><dt>Óleo do motor</dt><dd>0W-20 sintético · 4,2 L</dd><small>manual do proprietário · com filtro</small></div>
+                <div class="ficha__linha"><dt>Torque da roda</dt><dd>103 N·m</dd><small>manual do proprietário · pág. 402</small></div>
+                <div class="ficha__linha"><dt>Fluido de freio</dt><dd>DOT 3</dd><small>troca a cada 2 anos</small></div>
+                <div class="ficha__linha"><dt>Pneu</dt><dd>195/65 R15 · 32 psi</dd><small>etiqueta da porta do motorista</small></div>
+              </dl>
+            </div></div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4" data-revela>
+          <h3>Agenda por mecânico</h3>
+          <p>Dia, semana e mês, com aviso de conflito. O check-in do horário já abre a OS.</p>
+          <div class="panel"><div class="stage stage--fade-b">
+            <div class="ui peca" aria-hidden="true">
+              <div class="agenda">
+                <span></span><span class="agenda__cab">Box 1</span><span class="agenda__cab">Box 2</span>
+                <span class="agenda__hora">08:00</span><span class="agenda__slot a">Corolla · freio</span><span class="agenda__slot b">Onix · revisão</span>
+                <span class="agenda__hora">09:00</span><span class="agenda__slot a">Corolla · freio</span><span class="agenda__slot b">Onix · revisão</span>
+                <span class="agenda__hora">10:00</span><span class="agenda__slot c">Gol · suspensão</span><span class="agenda__slot b x">Conflito: HB20</span>
+                <span class="agenda__hora">11:00</span><span class="agenda__slot c">Civic · óleo</span><span class="agenda__slot a">Strada</span>
+              </div>
             </div>
-            <p class="mt-3 max-w-xs text-center text-xs text-muted">
-              É isto que chega no celular do cliente. Ele desmarca o que não quer e aprova só o necessário.
-            </p>
-          </div>
+          </div></div>
+        </article>
+        <article class="card card--row card--open span-4" data-revela>
+          <h3>Estoque que se reserva</h3>
+          <p>A peça fica reservada na aprovação e sai do estoque na finalização.</p>
+          <div class="panel"><div class="stage stage--fade-b">
+            <div class="ui peca" aria-hidden="true">
+              <div class="peca__linha"><span>Pastilha dianteira</span><b>6 un</b></div>
+              <div class="peca__linha"><span>Reservada · OS 128</span><b>1 un</b></div>
+              <div class="peca__linha"><span>Filtro de óleo</span><span class="peca__tag">abaixo do mínimo</span></div>
+              <div class="peca__linha"><span>Custo médio</span><b>R$ 96,40</b></div>
+              <div class="peca__linha"><span>Disco de freio</span><b>4 un</b></div>
+            </div>
+          </div></div>
+        </article>
+        <article class="card card--row card--open span-4" data-revela>
+          <h3>Comissão e relatórios</h3>
+          <p>Por mecânico ou por serviço, paga conforme o cliente paga. Planilha que abre no Excel.</p>
+          <div class="panel"><div class="stage stage--fade-b">
+            <div class="ui peca" aria-hidden="true">
+              <div class="peca__barras"><i style="--v:.82"></i><i style="--v:.61"></i><i style="--v:.47"></i></div>
+              <div class="peca__linha"><span>Box 1 · 12%</span><b>R$ 1.284,00</b></div>
+              <div class="peca__linha"><span>Box 2 · 10%</span><b>R$ 962,50</b></div>
+              <div class="peca__linha"><span>Box 3 · serviço</span><b>R$ 740,00</b></div>
+            </div>
+          </div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PLANOS (pricing-three) ================= -->
+  <section class="section pricing" id="planos" aria-labelledby="planos-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="planos-h">Planos e preços</h2>
+        <div class="span-6 start-7 stack-3">
+          <p class="muted">30 dias grátis no Nitro, sem cartão. As 10 primeiras oficinas viram fundadoras: 3 meses grátis e o Nitro a R$ 279 por 12 meses.</p>
+          <a class="link" href={zap('Oi! Quero saber das vagas de fundadora do OficinaOS.')} target="_blank" rel="noopener">Pedir uma vaga de fundadora</a>
         </div>
-      </section>
-
-      <!-- ============== DORES ============== -->
-      <section class="border-y border-border bg-surface">
-        <div class="mx-auto max-w-6xl px-5 py-14">
-          <h2 class="reveal max-w-2xl text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-            Toda oficina perde dinheiro nos mesmos três lugares
-          </h2>
-          <div class="mt-9 grid gap-6 sm:grid-cols-3">
-            {
-              dores.map((dor, i) => (
-                <div class="reveal rounded-xl border border-border bg-background p-5" style={`--atraso:${i * 0.08}s`}>
-                  <span class="block h-1 w-9 rounded-full bg-accent"></span>
-                  <h3 class="mt-4 font-semibold">{dor.titulo}</h3>
-                  <p class="mt-2 text-sm text-muted">{dor.texto}</p>
-                </div>
-              ))
-            }
-          </div>
-        </div>
-      </section>
-
-      <!-- ============== COMO FUNCIONA ============== -->
-      <section id="como-funciona" class="mx-auto max-w-6xl scroll-mt-20 px-5 py-16">
-        <h2 class="reveal max-w-2xl text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-          O dia inteiro da oficina, em quatro passos
-        </h2>
-        <p class="reveal mt-3 max-w-2xl text-muted">
-          Não é um módulo aqui e outro ali. É um caminho só, do carro entrando até o dinheiro entrando.
-        </p>
-        <ol class="mt-10 grid gap-5 md:grid-cols-2">
-          {
-            passos.map((passo, i) => (
-              <li
-                class="reveal relative rounded-xl border border-border bg-surface p-6 transition hover:-translate-y-1 hover:shadow-md"
-                style={`--atraso:${i * 0.08}s`}
-              >
-                <span class="font-mono text-sm font-semibold text-accent">{passo.numero}</span>
-                <h3 class="mt-2 text-lg font-semibold">{passo.titulo}</h3>
-                <p class="mt-2 text-sm text-muted">{passo.texto}</p>
-                <p class="mt-3 text-sm font-medium text-accent">{passo.detalhe}</p>
-              </li>
-            ))
-          }
-        </ol>
-      </section>
-
-      <!-- ============== VÍDEO DO DEFEITO (E45/E46) ==============
-           o vídeo do celular é de EXEMPLO (gerado por computador) e a legenda diz isso:
-           nada de dado fictício apresentado como real -->
-      <section id="video" class="border-y border-border bg-surface scroll-mt-20">
-        <div class="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 lg:grid-cols-[1.1fr_.9fr]">
-          <div class="reveal">
-            <p class="text-xs font-semibold tracking-widest text-accent uppercase">Vídeo do defeito</p>
-            <h2 class="mt-3 text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-              O cliente vê o que você viu, antes de ver o preço
-            </h2>
-            <p class="mt-4 text-muted">
-              O mecânico grava 15 segundos da pastilha no fim, do vazamento, da folga na suspensão.
-              O vídeo vai junto no link do orçamento, logo acima dos itens, e o cliente entende o
-              que o carro tem <strong class="text-foreground">sem precisar vir até a oficina</strong>.
-            </p>
-            <ul class="mt-6 grid gap-3 text-sm">
-              <li class="flex items-start gap-2.5 rounded-lg border border-border bg-background p-3">
-                <span class="mt-0.5 text-accent">✓</span> Grava pela câmera do celular ou escolhe da galeria, até 60 segundos
-              </li>
-              <li class="flex items-start gap-2.5 rounded-lg border border-border bg-background p-3">
-                <span class="mt-0.5 text-accent">✓</span> Toca em iPhone e Android, no orçamento e na página de acompanhar o carro
-              </li>
-              <li class="flex items-start gap-2.5 rounded-lg border border-border bg-background p-3">
-                <span class="mt-0.5 text-accent">✓</span> Um toque manda o arquivo direto no WhatsApp do cliente
-              </li>
-              <li class="flex items-start gap-2.5 rounded-lg border border-border bg-background p-3">
-                <span class="mt-0.5 text-accent">✓</span> Na foto, circula ou aponta com seta o defeito e grava a explicação falando por cima
-              </li>
-              <li class="flex items-start gap-2.5 rounded-lg border border-border bg-background p-3">
-                <span class="mt-0.5 text-accent">✓</span> Sai do servidor 7 dias depois da resposta: o cliente pode baixar antes
-              </li>
+      </div>
+      <div class="grid planos__cards">
+        {planos.map((p) => (
+          <article class={`card card--plan span-4${p.destaque ? ' is-featured' : ''}`}>
+            <div class="planos__nome"><h3>{p.nome}</h3>{p.destaque && <span class="badge">Mais escolhido</span>}</div>
+            <p class="muted">{p.para}</p>
+            <p class="price"><span class="t-stat">R$ {p.mensal}</span><span class="muted">/mês</span></p>
+            <p class="t-small muted">ou R$ {brl(p.anual)} por ano (12 meses pelo preço de 10)</p>
+            <p class="planos__usa"><span class="t-small muted">Funciona com</span>{p.usa.map((u) => <img class="ic ic-24" src={`/assets/icons/${u}.svg`} alt={FERRAMENTA[u]} width="24" height="24" loading="lazy">)}</p>
+            <a class={`btn ${p.destaque ? 'btn--primary' : 'btn--secondary'}`} href={p.destaque ? ACAO_URL : `${ACAO_URL}?plano=${p.nome.toLowerCase()}`}>{p.destaque ? ACAO : `Testar o ${p.nome}`}</a>
+            <ul class="checks stack-2">
+              {p.inclui.map((i) => <li>{i}</li>)}
             </ul>
-            <p class="mt-4 text-sm text-muted">Nos planos Supercharger e Nitro.</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DEMONSTRAÇÃO (booking-form) ================= -->
+  <section class="section signup" id="demonstracao" aria-labelledby="demo-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-5">
+          <h2 id="demo-h">Ver o sistema com um carro seu</h2>
+          <p class="t-lead">Deixe o WhatsApp e a gente chama. Em 15 minutos você vê o orçamento saindo e o cliente aprovando, com um carro da sua oficina.</p>
+          <div class="ui zap" role="img" aria-label="A primeira mensagem que chega no seu WhatsApp depois do pedido: a gente pergunta qual carro está na oficina hoje para mostrar o sistema com ele">
+            <div class="zap__topo"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#ff8244"></circle><path d="M16 8v8l5 3" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"></path></svg><b>OficinaOS</b><span>online</span></div>
+            <p class="zap__msg">Oi! Aqui é do OficinaOS. Qual carro está na sua oficina hoje? A gente mostra o orçamento dele saindo pelo sistema.</p>
+            <p class="zap__msg">Se fizer sentido, marcamos a implantação grátis: até 1 hora, com seus clientes, serviços e peças.</p>
           </div>
-          <div class="reveal justify-self-center" style="--atraso:.12s">
-            <div class="celular">
-              <div class="celular-tela video-tela">
-                <div class="zap-topo">
-                  <span class="size-6 rounded-full bg-accent"></span>
-                  <span class="text-[11px] font-medium">Orçamento nº 128 · Gol 2015</span>
-                </div>
-                <div class="p-3">
-                  <p class="text-[13px] font-bold text-[#1c1c1a]">O que a oficina viu no seu carro</p>
-                  <video
-                    id="video-exemplo"
-                    class="mt-2 aspect-[9/16] w-full rounded-lg bg-black object-cover"
-                    src="/video-exemplo.mp4"
-                    poster="/video-exemplo.jpg"
-                    muted
-                    loop
-                    playsinline
-                    preload="none"
-                    aria-label="Vídeo de exemplo: disco de freio riscado e pastilha gasta"
-                  ></video>
-                  <p class="mt-2 text-[11px] text-[#1c1c1a]"><b>Disco riscado e pastilha no fim</b> · Troca de pastilhas</p>
-                </div>
-              </div>
-            </div>
-            <p class="mt-3 max-w-xs text-center text-xs text-muted">
-              Vídeo de exemplo, gerado por computador. Na sua oficina, é o carro do seu cliente.
-            </p>
-          </div>
+          <a class="link" href={zap('Oi! Vi o OficinaOS no site e queria ver funcionando na minha oficina.')} target="_blank" rel="noopener">Chamar no WhatsApp agora</a>
         </div>
-      </section>
-
-      <!-- ============== NÚMEROS REAIS ============== -->
-      <section class="numeros border-y border-border">
-        <div class="mx-auto grid max-w-6xl gap-8 px-5 py-14 sm:grid-cols-3">
-          <div class="reveal">
-            <p class="text-4xl font-semibold tabular-nums text-accent"><span class="conta" data-ate="304">0</span></p>
-            <p class="mt-1 text-sm text-muted">fichas de carro prontas, de 11 marcas</p>
-          </div>
-          <div class="reveal" style="--atraso:.1s">
-            <p class="text-4xl font-semibold tabular-nums text-accent"><span class="conta" data-ate="1905">0</span></p>
-            <p class="mt-1 text-sm text-muted">especificações conferidas contra o manual do fabricante</p>
-          </div>
-          <div class="reveal" style="--atraso:.2s">
-            <p class="text-4xl font-semibold tabular-nums text-accent"><span class="conta" data-ate="6">0</span></p>
-            <p class="mt-1 text-sm text-muted">papéis de acesso, aplicados no servidor</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============== FICHA DO CARRO ============== -->
-      <section id="ficha" class="mx-auto max-w-6xl scroll-mt-20 px-5 py-16">
-        <div class="grid items-center gap-10 lg:grid-cols-2">
-          <div class="reveal">
-            <p class="text-xs font-semibold tracking-widest text-accent uppercase">Ficha do carro</p>
-            <h2 class="mt-3 text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-              Qual óleo vai nesse carro? E o torque da roda?
-            </h2>
-            <p class="mt-4 text-muted">
-              Digite o modelo e o ano. O sistema mostra óleo e quantidade, fluido de freio,
-              aditivo, medida do pneu e torque — e, embaixo de cada valor,{' '}
-              <strong class="text-foreground">de qual manual e de qual página aquilo saiu</strong>.
-            </p>
-            <p class="mt-3 text-muted">
-              Não é chute de fórum. São 1.938 especificações lidas dos manuais dos
-              fabricantes. Quando não há fonte, a ficha diz “confira antes de aplicar”
-              em vez de inventar um número.
-            </p>
-            <p class="mt-4 text-sm text-muted">
-              Está em todos os planos, inclusive no Turbo — e abre de dentro da ordem de serviço.
-            </p>
-          </div>
-          <div class="reveal rounded-xl border border-border bg-surface p-5 shadow-sm" style="--atraso:.12s">
-            <div class="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm text-muted">
-              <svg viewBox="0 0 24 24" class="size-4 stroke-current" fill="none" stroke-width="2" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" stroke-linecap="round" />
-              </svg>
-              <span class="digitando">Corolla 2015</span>
-            </div>
-            <dl class="mt-4 divide-y divide-border text-sm">
-              <div class="flex items-baseline justify-between gap-4 py-2.5">
-                <dt class="text-muted">Óleo do motor</dt>
-                <dd class="text-right"><b>0W-20 sintético</b><br /><span class="text-xs text-muted">4,2 L com filtro</span></dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-4 py-2.5">
-                <dt class="text-muted">Torque da roda</dt>
-                <dd class="text-right"><b>103 N·m</b><br /><span class="text-xs text-muted">manual do proprietário, pág. 402</span></dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-4 py-2.5">
-                <dt class="text-muted">Fluido de freio</dt>
-                <dd class="text-right"><b>DOT 3</b><br /><span class="text-xs text-muted">troca a cada 2 anos</span></dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-4 py-2.5">
-                <dt class="text-muted">Pneu</dt>
-                <dd class="text-right"><b>195/65 R15</b><br /><span class="text-xs text-muted">32 psi</span></dd>
-              </div>
-            </dl>
-            <p class="mt-3 text-xs text-muted">Exemplo de ficha real do catálogo.</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============== RECURSOS ============== -->
-      <section id="recursos" class="border-y border-border bg-surface scroll-mt-20">
-        <div class="mx-auto max-w-6xl px-5 py-16">
-          <h2 class="reveal max-w-2xl text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-            O que já está funcionando
-          </h2>
-          <p class="reveal mt-3 max-w-2xl text-muted">
-            Tudo o que está nesta lista tem tela e você usa hoje. O que ainda não existe
-            está nas perguntas, escrito.
-          </p>
-          <div class="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {
-              modulos.map((modulo, i) => (
-                <div
-                  class="reveal rounded-lg border border-border bg-background p-4 transition hover:border-accent/40"
-                  style={`--atraso:${(i % 3) * 0.06}s`}
-                >
-                  <h3 class="text-sm font-semibold">{modulo.titulo}</h3>
-                  <p class="mt-1.5 text-sm text-muted">{modulo.texto}</p>
-                </div>
-              ))
-            }
-          </div>
-        </div>
-      </section>
-
-      <!-- ============== MECÂNICO NO CELULAR ============== -->
-      <section class="mx-auto max-w-6xl px-5 py-16">
-        <div class="reveal rounded-2xl border border-border bg-gradient-to-br from-accent-soft to-surface p-8 sm:p-12">
-          <div class="grid items-center gap-8 lg:grid-cols-[1.1fr_.9fr]">
-            <div>
-              <p class="text-xs font-semibold tracking-widest text-accent uppercase">No celular do mecânico</p>
-              <h2 class="mt-3 text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-                Ele abre e já vê só os carros dele
-              </h2>
-              <p class="mt-4 text-muted">
-                Um botão por carro, cronômetro no topo, foto direto da câmera.
-                O mecânico faz o dia inteiro sem abrir menu — e <strong class="text-foreground">não vê
-                valor nenhum</strong>, porque o sistema não manda o preço para o papel dele.
-              </p>
-              <p class="mt-4 text-sm text-muted">
-                Instala pelo navegador, em dez segundos, sem loja de aplicativo.
-              </p>
-            </div>
-            <ul class="grid gap-3 text-sm">
-              <li class="flex items-start gap-2.5 rounded-lg border border-border bg-surface p-3">
-                <span class="mt-0.5 text-accent">✓</span> Minhas OS, com o carro e a placa
-              </li>
-              <li class="flex items-start gap-2.5 rounded-lg border border-border bg-surface p-3">
-                <span class="mt-0.5 text-accent">✓</span> Cronômetro que alimenta o relatório de tempo
-              </li>
-              <li class="flex items-start gap-2.5 rounded-lg border border-border bg-surface p-3">
-                <span class="mt-0.5 text-accent">✓</span> Foto do check-in comprimida no aparelho, para o 4G da oficina
-              </li>
-              <li class="flex items-start gap-2.5 rounded-lg border border-border bg-surface p-3">
-                <span class="mt-0.5 text-accent">✓</span> Sem custo de peça, sem financeiro
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============== DEPOIS QUE ASSINA ============== -->
-      <section class="border-t border-border">
-        <div class="mx-auto max-w-6xl px-5 py-16">
-          <h2 class="reveal max-w-2xl text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-            E depois que você assina?
-          </h2>
-          <p class="reveal mt-3 max-w-2xl text-muted">
-            A pergunta que ninguém faz na hora, e todo mundo faz na semana seguinte.
-          </p>
-
-          <div class="mt-9 grid gap-5 lg:grid-cols-2">
-            <div class="reveal rounded-xl border border-border bg-background p-6">
-              <span class="flex size-10 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                <svg viewBox="0 0 24 24" class="size-5 stroke-current" fill="none" stroke-width="2" aria-hidden="true">
-                  <path d="M3 5.5A2.5 2.5 0 015.5 3H10v18H5.5A2.5 2.5 0 013 18.5z" stroke-linejoin="round" />
-                  <path d="M10 3h8.5A2.5 2.5 0 0121 5.5v13a2.5 2.5 0 01-2.5 2.5H10" stroke-linejoin="round" />
-                  <path d="m14.5 10.5 3 1.5-3 1.5z" fill="currentColor" />
-                </svg>
-              </span>
-              <h3 class="mt-4 text-lg font-semibold">Uma área de tutoriais, dentro do sistema</h3>
-              <p class="mt-2 text-muted">
-                Vídeos curtos, um por funcionalidade, na ordem do dia de trabalho. Fica
-                numa aba do próprio painel — não é PDF perdido no e-mail nem link que
-                some.
-              </p>
-              <ul class="mt-4 space-y-2 text-sm text-muted">
-                <li class="flex items-start gap-2">
-                  <span class="mt-0.5 text-accent">✓</span>
-                  <span><strong class="text-foreground">Todo mundo da oficina vê</strong> — o mecânico e o atendente entram igual ao dono</span>
-                </li>
-                <li class="flex items-start gap-2">
-                  <span class="mt-0.5 text-accent">✓</span>
-                  <span>Cada pessoa tem o <strong class="text-foreground">próprio progresso</strong>, e um botão de continuar de onde parou</span>
-                </li>
-                <li class="flex items-start gap-2">
-                  <span class="mt-0.5 text-accent">✓</span>
-                  <span>Mecânico novo <strong class="text-foreground">se treina sozinho</strong>, sem tomar o seu dia</span>
-                </li>
-              </ul>
-            </div>
-
-            <div class="reveal rounded-xl border border-border bg-background p-6" style="--atraso:.1s">
-              <span class="flex size-10 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                <svg viewBox="0 0 24 24" class="size-5 stroke-current" fill="none" stroke-width="2" aria-hidden="true">
-                  <path d="M12 3v6m0 6v6M3 12h6m6 0h6" stroke-linecap="round" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-              </span>
-              <h3 class="mt-4 text-lg font-semibold">O sistema não para de crescer</h3>
-              <p class="mt-2 text-muted">
-                O OficinaOS está em desenvolvimento ativo. As atualizações entram
-                sozinhas, sem você instalar nada e sem cobrança por versão nova — o
-                que chegar está no plano que você já tem.
-              </p>
-              <ul class="mt-4 space-y-2 text-sm text-muted">
-                <li class="flex items-start gap-2">
-                  <span class="mt-0.5 text-accent">✓</span>
-                  <span>Nada de “versão 2, pague de novo”</span>
-                </li>
-                <li class="flex items-start gap-2">
-                  <span class="mt-0.5 text-accent">✓</span>
-                  <span><strong class="text-foreground">O que te incomodar vira prioridade.</strong> Você fala direto com quem escreve o sistema</span>
-                </li>
-                <li class="flex items-start gap-2">
-                  <span class="mt-0.5 text-accent">✓</span>
-                  <span>Emissão de nota fiscal e compras com fornecedor estão no caminho</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============== PLANOS ============== -->
-      <section id="planos" class="border-y border-border bg-surface scroll-mt-20">
-        <div class="mx-auto max-w-6xl px-5 py-16">
-          <h2 class="reveal text-2xl font-semibold tracking-tight text-balance sm:text-3xl">Planos</h2>
-          <p class="reveal mt-3 max-w-2xl text-muted">
-            Trinta dias no plano mais alto, sem cartão, contados a partir da implantação.
-            Depois você escolhe — e ainda tem sete dias de folga para decidir. Não gostou
-            do primeiro mês pago? A gente devolve.
-          </p>
-          <div class="mt-10 grid gap-5 lg:grid-cols-3">
-            {
-              planos.map((plano, i) => (
-                <div
-                  class={`reveal relative flex flex-col rounded-xl border bg-background p-6 ${
-                    plano.destaque ? 'border-accent shadow-lg lg:-translate-y-3' : 'border-border'
-                  }`}
-                  style={`--atraso:${i * 0.08}s`}
-                >
-                  {plano.destaque && (
-                    <span class="absolute -top-3 left-6 rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground">
-                      Mais escolhido
-                    </span>
-                  )}
-                  <h3 class="text-lg font-semibold">{plano.nome}</h3>
-                  <p class="mt-1 text-sm text-muted">{plano.para}</p>
-                  <p class="mt-5 text-3xl font-semibold tabular-nums">
-                    R$ {plano.mensal}
-                    <span class="text-base font-normal text-muted">/mês</span>
-                  </p>
-                  <p class="mt-1 text-xs text-muted">ou R$ {plano.anual.toLocaleString('pt-BR')} por ano — doze meses pelo preço de dez</p>
-                  <ul class="mt-5 flex-1 space-y-2 text-sm">
-                    {plano.inclui.map((item) => (
-                      <li class="flex items-start gap-2">
-                        <span class="mt-0.5 text-accent">✓</span>
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                  <p class="mt-5 border-t border-border pt-4 text-xs text-muted">{plano.limites}</p>
-                  <a
-                    class={`mt-5 rounded-md px-5 py-3 text-center text-sm font-medium transition ${
-                      plano.destaque
-                        ? 'bg-accent text-accent-foreground hover:bg-accent-hover'
-                        : 'border border-border hover:bg-surface-muted'
-                    }`}
-                    href={`${APP_URL}/criar-conta`}
-                  >
-                    Começar o teste
-                  </a>
-                </div>
-              ))
-            }
-          </div>
-          <p class="reveal mt-8 text-sm text-muted">
-            Atrasou o pagamento? Você tem sete dias de folga, e depois o sistema trava a
-            escrita — <strong class="text-foreground">mas nunca a leitura</strong>. Seus dados continuam
-            visíveis e exportáveis. A gente não sequestra a oficina de ninguém.
-          </p>
-        </div>
-      </section>
-
-      <!-- ============== OFICINA PRONTA (D92) ==============
-           a oferta: o sistema já entra funcionando, e o teste só conta a partir daí.
-           quando houver depoimento de verdade (com nome e autorização), ele entra aqui -->
-      <section id="oficina-pronta" class="mx-auto max-w-6xl scroll-mt-20 px-5 py-16">
-        <div class="reveal oferta relative overflow-hidden rounded-2xl p-8 text-white sm:p-12">
-          <p class="text-xs font-semibold tracking-widest text-white/80 uppercase">Oficina Pronta</p>
-          <h2 class="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-            A gente deixa funcionando. Você só paga se servir.
-          </h2>
-          <p class="mt-4 max-w-2xl text-white/85">
-            Sistema vazio ninguém usa. Por isso você não começa do zero: começa com os seus
-            clientes, os seus serviços e a primeira OS feita junto com a gente.
-          </p>
-          <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {
-              oferta.map((item) => (
-                <div class="rounded-xl bg-black/20 p-5 ring-1 ring-white/15 backdrop-blur-sm">
-                  <h3 class="font-semibold">{item.titulo}</h3>
-                  <p class="mt-1.5 text-sm text-white/80">{item.texto}</p>
-                </div>
-              ))
-            }
-          </div>
-          <div class="mt-8 flex flex-wrap gap-3">
-            <a
-              class="flex items-center gap-2 rounded-md bg-white px-6 py-3.5 text-sm font-semibold text-[#0A0A0B] transition hover:-translate-y-0.5"
-              href={zap('Oi! Quero a implantação grátis do OficinaOS na minha oficina.')}
-              target="_blank"
-              rel="noopener"
-            >
-              Marcar a implantação pelo WhatsApp
-            </a>
-            <a
-              class="rounded-md px-6 py-3.5 text-sm font-medium text-white ring-1 ring-white/40 transition hover:-translate-y-0.5 hover:bg-white/10"
-              href={`${APP_URL}/criar-conta`}
-            >
-              Prefiro criar a conta sozinho
-            </a>
-          </div>
-        </div>
-
-        <div class="reveal mt-6 grid gap-6 rounded-2xl border-2 border-dashed border-accent/40 bg-accent-soft/40 p-8 sm:p-10 lg:grid-cols-[1fr_auto] lg:items-center" style="--atraso:.1s">
-          <div>
-            <p class="text-xs font-semibold tracking-widest text-accent uppercase">Só 10 vagas</p>
-            <h3 class="mt-2 text-xl font-semibold tracking-tight text-balance sm:text-2xl">
-              As 10 primeiras oficinas viram fundadoras.
-            </h3>
-            <p class="mt-2 max-w-2xl text-muted">
-              <strong class="text-foreground">3 meses grátis</strong> e depois o plano Nitro, o mais completo,
-              por <strong class="text-foreground">R$ 279 por mês, travado por 12 meses</strong> (a tabela é R$ 499).
-              Em troca, você usa de verdade, conta o que achou e indica para quem conhece.
-              E o que te incomodar no sistema vira prioridade.
-            </p>
-          </div>
-          <a
-            class="justify-self-start rounded-md bg-accent px-6 py-3.5 text-sm font-medium text-accent-foreground transition hover:-translate-y-0.5 hover:bg-accent-hover lg:justify-self-end"
-            href={zap('Oi! Quero saber das vagas de fundadora do OficinaOS.')}
-            target="_blank"
-            rel="noopener"
-          >
-            Quero uma vaga
-          </a>
-        </div>
-      </section>
-
-      <!-- ============== FORMULÁRIO ============== -->
-      <section id="quero-ver" class="border-y border-border bg-surface scroll-mt-20">
-        <div class="mx-auto grid max-w-6xl gap-10 px-5 py-16 lg:grid-cols-[1fr_1fr]">
-          <div class="reveal">
-            <h2 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-              Quer ver funcionando na sua oficina?
-            </h2>
-            <p class="mt-4 text-muted">
-              Deixe seu WhatsApp que a gente chama. Em quinze minutos você vê o orçamento
-              saindo e o cliente aprovando pelo celular — com um carro seu, de verdade.
-            </p>
-            <p class="mt-4 text-muted">Prefere falar agora?</p>
-            <a
-              class="mt-3 inline-flex items-center gap-2 rounded-md bg-[#25D366] px-6 py-3.5 text-sm font-medium text-white transition hover:-translate-y-0.5 hover:brightness-95"
-              href={zap('Oi! Vi o OficinaOS no site e queria ver funcionando na minha oficina.')}
-              target="_blank"
-              rel="noopener"
-            >
-              <svg viewBox="0 0 24 24" class="size-4 fill-current" aria-hidden="true">
-                <path d="M12 2a10 10 0 00-8.6 15L2 22l5.2-1.4A10 10 0 1012 2zm0 18a8 8 0 01-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1112 20zm4.4-6c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.6 6.6 0 01-3.2-2.8c-.1-.2 0-.4.1-.5l.4-.5.2-.4v-.4l-.7-1.7c-.2-.4-.4-.4-.5-.4h-.5a1 1 0 00-.7.3A2.9 2.9 0 006 8.9c0 1.7 1.2 3.3 1.4 3.5a11 11 0 004.3 3.8c1.6.6 2 .5 2.4.5.5 0 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.4-.2z" />
-              </svg>
-              Chamar no WhatsApp
-            </a>
-          </div>
-
-          <form id="form-interesse" class="reveal rounded-xl border border-border bg-background p-6" style="--atraso:.1s" novalidate>
-            <div class="grid gap-4">
-              <label class="grid gap-1.5 text-sm">
-                <span class="font-medium">Seu nome</span>
-                <input
-                  name="name"
-                  required
-                  autocomplete="name"
-                  class="h-11 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-accent-bright"
-                  placeholder="Como te chamam"
-                />
-              </label>
-              <label class="grid gap-1.5 text-sm">
-                <span class="font-medium">WhatsApp</span>
-                <input
-                  name="phone"
-                  required
-                  inputmode="tel"
-                  autocomplete="tel"
-                  class="h-11 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-accent-bright"
-                  placeholder="(35) 90000-0000"
-                />
-              </label>
-              <label class="grid gap-1.5 text-sm">
-                <span class="font-medium">Nome da oficina <span class="font-normal text-muted">(opcional)</span></span>
-                <input
-                  name="workshopName"
-                  class="h-11 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-accent-bright"
-                  placeholder="Auto Center…"
-                />
-              </label>
-              <label class="grid gap-1.5 text-sm">
-                <span class="font-medium">E-mail <span class="font-normal text-muted">(opcional)</span></span>
-                <input
-                  name="email"
-                  type="email"
-                  autocomplete="email"
-                  class="h-11 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-accent-bright"
-                  placeholder="voce@email.com"
-                />
-              </label>
-
-              <!-- campo-armadilha: pessoa nenhuma vê, robô preenche -->
-              <div class="armadilha" aria-hidden="true">
-                <label>Não preencha este campo<input name="website" tabindex="-1" autocomplete="off" /></label>
-              </div>
-
-              <button
-                type="submit"
-                class="h-12 rounded-md bg-accent text-sm font-medium text-accent-foreground transition hover:bg-accent-hover disabled:opacity-60"
-              >
-                Quero ver funcionando
-              </button>
-              <p id="form-aviso" class="text-sm" role="status" aria-live="polite"></p>
-              <p class="text-xs text-muted">
-                A gente usa seu contato só para falar com você sobre o OficinaOS. Nada de lista
-                de terceiro, nada de spam. Veja a <a class="underline" href="/privacidade">política de privacidade</a>.
-              </p>
-            </div>
+        <div class="span-6 start-7 form-painel">
+          <form class="form" id="form-interesse" action={zap('Oi! Quero ver o OficinaOS funcionando na minha oficina.')} method="get" data-sent="Seu pedido de demonstração chegou. A gente chama no WhatsApp ainda hoje, em horário comercial." novalidate>
+            <div class="field"><label for="f-nome">Seu nome</label>
+              <input id="f-nome" name="name" type="text" autocomplete="name" required minlength="2" aria-describedby="f-nome-err">
+              <p class="field__error" id="f-nome-err" hidden>Escreva seu nome, com pelo menos 2 letras.</p></div>
+            <div class="field"><label for="f-tel">WhatsApp com DDD</label>
+              <input id="f-tel" name="phone" type="tel" inputmode="tel" autocomplete="tel" required aria-describedby="f-tel-err">
+              <p class="field__error" id="f-tel-err" hidden>Escreva o WhatsApp com DDD, como (35) 99999-0000.</p></div>
+            <div class="field"><label for="f-oficina">Nome da oficina</label>
+              <input id="f-oficina" name="workshopName" type="text" autocomplete="organization" aria-describedby="f-oficina-err">
+              <p class="field__error" id="f-oficina-err" hidden>Escreva o nome da oficina.</p></div>
+            <div class="field"><label for="f-email">E-mail</label>
+              <input id="f-email" name="email" type="email" inputmode="email" autocomplete="email" aria-describedby="f-email-err">
+              <p class="field__error" id="f-email-err" hidden>Escreva um e-mail com @, como nome@oficina.com.br.</p></div>
+            <div class="armadilha" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"><label for="f-site">Não preencha</label><input id="f-site" name="website" tabindex="-1" autocomplete="off"></div>
+            <div class="btn-row"><button class="btn btn--secondary" type="submit">Pedir a demonstração</button></div>
+            <p class="form__status" role="status" data-form-status></p>
+            <p class="t-small">Só usamos seu contato para falar do OficinaOS. Veja a <a class="link" href="/privacidade/">política de privacidade</a>.</p>
           </form>
         </div>
-      </section>
+      </div>
+    </div>
+  </section>
 
-      <!-- ============== PERGUNTAS ============== -->
-      <section class="mx-auto max-w-3xl px-5 py-16">
-        <h2 class="reveal text-2xl font-semibold tracking-tight sm:text-3xl">Perguntas que sempre fazem</h2>
-        <div class="mt-8 divide-y divide-border">
-          {
-            perguntas.map((item) => (
-              <details class="reveal group py-4">
-                <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">
-                  {item.q}
-                  <span class="text-accent transition group-open:rotate-45">+</span>
-                </summary>
-                <p class="mt-3 text-sm text-muted" set:html={item.a.replace(/\*\*(.+?)\*\*/g, '<strong class="text-foreground">$1</strong>')} />
-              </details>
-            ))
-          }
+  <!-- ================= PERGUNTAS (faq) ================= -->
+  <section class="section faq-section" id="perguntas" aria-labelledby="perguntas-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="perguntas-h">Perguntas sobre o sistema</h2>
+          <p class="muted">Ficou outra dúvida? A gente responde pelo WhatsApp.</p>
+          <a class="link link--icone" href={zap('Oi! Tenho uma dúvida sobre o OficinaOS.')} target="_blank" rel="noopener"><img class="ic ic-24" src="/assets/icons/whatsapp.svg" alt="" width="24" height="24" loading="lazy">Perguntar no WhatsApp</a>
         </div>
-      </section>
-
-      <!-- ============== CHAMADA FINAL ============== -->
-      <section class="chamada-final border-t border-border">
-        <div class="mx-auto max-w-4xl px-5 py-16 text-center">
-          <h2 class="reveal text-2xl font-semibold tracking-tight text-balance sm:text-4xl">
-            Amanhã de manhã o primeiro carro entra.<br />Que tal ele já entrar no sistema?
-          </h2>
-          <div class="reveal mt-8 flex flex-wrap justify-center gap-3">
-            <a
-              class="rounded-md bg-accent px-7 py-3.5 text-sm font-medium text-accent-foreground transition hover:-translate-y-0.5 hover:bg-accent-hover"
-              href={`${APP_URL}/criar-conta`}
-            >
-              Começar grátis
-            </a>
-            <a
-              class="rounded-md border border-border bg-surface px-7 py-3.5 text-sm font-medium transition hover:-translate-y-0.5 hover:bg-surface-muted"
-              href="#quero-ver"
-            >
-              Falar com a gente
-            </a>
-          </div>
-          <p class="reveal mt-4 text-sm text-muted">Implantação grátis. Sem cartão. Sem fidelidade. Sem instalar nada.</p>
-        </div>
-      </section>
-    </main>
-
-    <footer class="border-t border-border">
-      <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-muted">
-        <span>© {new Date().getFullYear()} OficinaOS</span>
-        <div class="flex flex-wrap gap-5">
-          <a class="hover:text-foreground" href={`${APP_URL}/entrar`}>Entrar</a>
-          <a class="hover:text-foreground" href="#planos">Planos</a>
-          <a class="hover:text-foreground" href="/termos">Termos de uso</a>
-          <a class="hover:text-foreground" href="/privacidade">Privacidade</a>
-          <a class="hover:text-foreground" href={zap('Oi! Vim do site do OficinaOS.')} target="_blank" rel="noopener">
-            WhatsApp
-          </a>
+        <div class="faq span-6 start-7">
+          {perguntas.map((p) => (
+            <div class="faq__item"><h3>{p.q}</h3><p>{p.a}</p></div>
+          ))}
         </div>
       </div>
-    </footer>
+    </div>
+  </section>
+</main>
 
-    <!-- botão flutuante do WhatsApp -->
-    <a
-      class="fixed right-5 bottom-5 z-50 flex size-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition hover:scale-105"
-      href={zap('Oi! Vi o OficinaOS no site e queria entender como funciona.')}
-      target="_blank"
-      rel="noopener"
-      aria-label="Falar no WhatsApp"
-    >
-      <svg viewBox="0 0 24 24" class="size-7 fill-current" aria-hidden="true">
-        <path d="M12 2a10 10 0 00-8.6 15L2 22l5.2-1.4A10 10 0 1012 2zm0 18a8 8 0 01-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1112 20zm4.4-6c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.6 6.6 0 01-3.2-2.8c-.1-.2 0-.4.1-.5l.4-.5.2-.4v-.4l-.7-1.7c-.2-.4-.4-.4-.5-.4h-.5a1 1 0 00-.7.3A2.9 2.9 0 006 8.9c0 1.7 1.2 3.3 1.4 3.5a11 11 0 004.3 3.8c1.6.6 2 .5 2.4.5.5 0 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.4-.2z" />
-      </svg>
-    </a>
+<footer class="footer closing footer--dark ground-inverse g2m" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type" data-moment="liquid-type">
+      <div class="section-head">
+        <h2 id="close-h">O próximo carro já pode entrar no sistema</h2>
+        <p>30 dias grátis no Nitro. Sem cartão, sem fidelidade, sem instalar nada.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href={ACAO_URL}>{ACAO}<Fragment set:html={seta} /></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="#top">
+            <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#ff8244"></circle><path d="M16 8v8l5 3" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"></path></svg>
+            OficinaOS
+          </a>
+          <p class="footer__lede">Sistema para oficina mecânica, do check-in ao Pix.</p>
+        </div>
+        <div class="span-2 start-7 footer__col"><h3>Sistema</h3><ul><li><a href="#painel">Painel</a></li><li><a href="#historia">Como funciona</a></li><li><a href="#recursos">Recursos</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Comprar</h3><ul><li><a href="#planos">Planos</a></li><li><a href="#demonstracao">Demonstração</a></li><li><a href="#perguntas">Perguntas</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Conta</h3><ul><li><a href={`${APP_URL}/entrar`}>Entrar</a></li><li><a href={zap('Oi! Vim do site do OficinaOS.')} target="_blank" rel="noopener">WhatsApp</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; {new Date().getFullYear()} OficinaOS. Pix, WhatsApp e Excel são marcas dos seus donos.</span>
+        <span class="footer__lei"><a href="/privacidade/">Privacidade</a><a href="/termos/">Termos de uso</a></span>
+      </div>
+    </div>
+  </div>
+</footer>
 
-    <script is:inline>
-      (function () {
-        var semAnimacao = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+<nav class="actionbar" aria-label="Ação rápida">
+  <a class="btn btn--primary" href={ACAO_URL}>{ACAO}</a>
+</nav>
 
-        /* aparece ao rolar. Sem animação pedida, tudo já nasce visível. */
-        var alvos = document.querySelectorAll('.reveal');
-        if (semAnimacao || !('IntersectionObserver' in window)) {
-          alvos.forEach(function (el) { el.classList.add('visivel'); });
-        } else {
-          var obs = new IntersectionObserver(
-            function (entradas) {
-              entradas.forEach(function (e) {
-                if (e.isIntersecting) { e.target.classList.add('visivel'); obs.unobserve(e.target); }
-              });
-            },
-            { rootMargin: '0px 0px -10% 0px', threshold: 0.1 },
-          );
-          alvos.forEach(function (el) { obs.observe(el); });
-        }
-
-        /* o vídeo de exemplo toca só enquanto aparece (e não baixa nada antes).
-           Quem pediu menos movimento ganha os controles e aperta o play se quiser. */
-        var video = document.getElementById('video-exemplo');
-        if (video) {
-          if (semAnimacao || !('IntersectionObserver' in window)) {
-            video.controls = true;
-          } else {
-            new IntersectionObserver(function (entradas) {
-              if (entradas[0].isIntersecting) { video.play().catch(function () { video.controls = true; }); }
-              else { video.pause(); }
-            }, { threshold: 0.4 }).observe(video);
-          }
-        }
-
-        /* os números contam ao entrar na tela */
-        document.querySelectorAll('.conta').forEach(function (el) {
-          var ate = Number(el.dataset.ate || 0);
-          if (semAnimacao || !('IntersectionObserver' in window)) {
-            el.textContent = ate.toLocaleString('pt-BR');
-            return;
-          }
-          var o = new IntersectionObserver(function (entradas) {
-            if (!entradas[0].isIntersecting) return;
-            o.disconnect();
-            var inicio = performance.now();
-            (function passo(agora) {
-              var t = Math.min((agora - inicio) / 1100, 1);
-              var suave = 1 - Math.pow(1 - t, 3);
-              el.textContent = Math.round(ate * suave).toLocaleString('pt-BR');
-              if (t < 1) requestAnimationFrame(passo);
-            })(inicio);
-          }, { threshold: 0.4 });
-          o.observe(el);
-        });
-
-        /* máscara do telefone, enquanto digita */
-        var campoTel = document.querySelector('input[name="phone"]');
-        if (campoTel) {
-          campoTel.addEventListener('input', function () {
-            var d = campoTel.value.replace(/\D/g, '').slice(0, 11);
-            campoTel.value =
-              d.length <= 2 ? d
-              : d.length <= 6 ? '(' + d.slice(0, 2) + ') ' + d.slice(2)
-              : d.length <= 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6)
-              : '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
-          });
-        }
-
-        /* o formulário grava no banco e leva para o WhatsApp */
-        var form = document.getElementById('form-interesse');
-        var aviso = document.getElementById('form-aviso');
-        if (form) {
-          form.addEventListener('submit', async function (evento) {
-            evento.preventDefault();
-            var botao = form.querySelector('button[type="submit"]');
-            var dados = Object.fromEntries(new FormData(form).entries());
-
-            if (!dados.name || String(dados.name).trim().length < 2) {
-              aviso.textContent = 'Diga seu nome para a gente saber como te chamar.';
-              aviso.className = 'text-sm text-accent';
-              return;
-            }
-            if (String(dados.phone).replace(/\D/g, '').length < 10) {
-              aviso.textContent = 'Informe o WhatsApp com DDD.';
-              aviso.className = 'text-sm text-accent';
-              return;
-            }
-
-            botao.disabled = true;
-            botao.textContent = 'Enviando…';
-            aviso.textContent = '';
-            try {
-              var r = await fetch('/api/v1/prospects', {
-                method: 'POST',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify(dados),
-              });
-              if (!r.ok) throw new Error('falhou');
-              form.innerHTML =
-                '<div class="py-6 text-center">' +
-                '<p class="text-4xl">✅</p>' +
-                '<p class="mt-3 text-lg font-semibold">Recebemos seu contato</p>' +
-                '<p class="mt-2 text-sm text-muted">A gente chama no WhatsApp. Se preferir adiantar, fale agora:</p>' +
-                '<a class="mt-5 inline-flex items-center gap-2 rounded-md bg-[#25D366] px-6 py-3 text-sm font-medium text-white" ' +
-                'href="' + document.querySelector('a[href*="wa.me"]').getAttribute('href') + '" target="_blank" rel="noopener">' +
-                'Chamar no WhatsApp</a></div>';
-            } catch (erro) {
-              aviso.textContent = 'Não consegui enviar agora. Chama a gente no WhatsApp que resolvemos na hora.';
-              aviso.className = 'text-sm text-accent';
-              botao.disabled = false;
-              botao.textContent = 'Quero ver funcionando';
-            }
-          });
-        }
-      })();
-    </script>
-  </body>
+<script is:inline type="module" src="/assets/system.js"></script>
+<script is:inline type="module" src="/assets/motion/motion.js"></script>
+<script is:inline type="module" src="/assets/layout/layout.js"></script>
+<script src="../scripts/pagina.ts"></script>
+</body>
 </html>

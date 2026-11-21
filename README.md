@@ -231,7 +231,7 @@ Toda etapa só fecha com `npm run check` verde. Além disso:
 | Back-end | Node.js, TypeScript, Fastify 5, Zod 4, Drizzle ORM, argon2id, JWT (jose), pg-boss |
 | Banco | PostgreSQL 17 com Row Level Security forçado por oficina |
 | Compartilhado | `packages/shared`: schemas Zod, enums, permissões, cálculo de preço, BR Code do Pix, validação de CPF/CNPJ/placa/telefone — usados por front e back |
-| Landing | Astro (HTML estático) |
+| Landing | Astro (HTML estático), com a oficina em 3D (three.js) e a rolagem animada (GSAP) carregadas depois da página; celular, "menos movimento" e computador sem placa de vídeo recebem as imagens prontas. Feita com a skill tasteskill (kit em `apps/landing/public/assets`) |
 | Testes | Vitest com Postgres real + Playwright |
 
 Sem biblioteca de calendário (a agenda é componente próprio, porque as prontas
