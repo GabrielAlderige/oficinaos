@@ -221,6 +221,11 @@ export const router = createBrowserRouter([
                 handle: { crumb: 'Oficinas' },
               },
               {
+                path: 'plataforma/assistente',
+                lazy: page(() => import('../features/platform/AssistantCostsPage'), 'AssistantCostsPage'),
+                handle: { crumb: 'Custo do assistente' },
+              },
+              {
                 path: 'plataforma/tutoriais',
                 lazy: page(() => import('../features/platform/TutorialAdminPage'), 'TutorialAdminPage'),
                 handle: { crumb: 'Tutoriais da plataforma' },

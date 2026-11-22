@@ -88,3 +88,55 @@ export const makeFounderSchema = z.object({
   reason: z.string().trim().min(3, 'Diga o motivo').max(200),
 });
 export type MakeFounderInput = z.infer<typeof makeFounderSchema>;
+
+// ======================= custo do assistente com IA (D94) =======================
+
+/** 'YYYY-MM'; sem ele, o mês corrente (fuso de Brasília) */
+export const assistantCostsQuerySchema = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mês no formato AAAA-MM')
+    .optional(),
+});
+export type AssistantCostsQuery = z.infer<typeof assistantCostsQuerySchema>;
+
+const assistantCostFields = {
+  /** perguntas que contaram, da franquia e do pacote */
+  questionsPlan: z.number().int(),
+  questionsPack: z.number().int(),
+  /** perguntas que falharam: não contam na franquia, mas podem ter gasto token */
+  failed: z.number().int(),
+  /** chamadas ao modelo (uma pergunta pode precisar de várias buscas) */
+  calls: z.number().int(),
+  inputTokens: z.number().int(),
+  outputTokens: z.number().int(),
+  cacheReadTokens: z.number().int(),
+  cacheWriteTokens: z.number().int(),
+  /** custo real em milionésimos de dólar */
+  costMicroUsd: z.number().int(),
+  /** o mesmo custo em centavos de real, pela taxa `usdBrl` */
+  costBrlCents: z.number().int(),
+  /** perguntas de um modelo sem preço na tabela: o custo delas NÃO está somado */
+  uncosted: z.number().int(),
+  packsPaid: z.number().int(),
+  packRevenueCents: z.number().int(),
+};
+
+export const assistantCostRowSchema = z.object({
+  organizationId: z.uuid(),
+  name: z.string(),
+  plan: z.string().nullable(),
+  ...assistantCostFields,
+});
+export type AssistantCostRow = z.infer<typeof assistantCostRowSchema>;
+
+export const assistantCostsSchema = z.object({
+  month: z.string(),
+  usdBrl: z.number(),
+  /** perguntas incluídas por mês no plano, para a tela mostrar quanto cada oficina usou */
+  included: z.number().int(),
+  totals: z.object(assistantCostFields),
+  models: z.array(z.object({ model: z.string(), questions: z.number().int(), costMicroUsd: z.number().int() })),
+  rows: z.array(assistantCostRowSchema),
+});
+export type AssistantCosts = z.infer<typeof assistantCostsSchema>;

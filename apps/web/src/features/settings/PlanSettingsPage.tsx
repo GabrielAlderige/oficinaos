@@ -24,6 +24,9 @@ import { ConfirmDialog } from '../../components/ui/overlays';
 import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/errors';
 import { formatDate } from '../../lib/format';
+import { useFeature } from '../../lib/session';
+import { useAssistantStatus } from '../assistant/api';
+import { Franquia } from '../assistant/Franquia';
 import { useBilling, useCancelSubscription, useChangePlan, useResumeSubscription, useSubscribe } from '../billing/api';
 
 
@@ -184,6 +187,8 @@ function Conteudo({ dados }: { dados: BillingOverview }) {
           )}
         </div>
       </Card>
+
+      <FranquiaDoAssistente />
 
       <Card>
         <CardHeader
@@ -409,6 +414,24 @@ function Conteudo({ dados }: { dados: BillingOverview }) {
 const MB = 1024 * 1024;
 
 /** "320 MB", "4,8 GB" (E46) */
+/** O assistente com IA no mês: aparece só para quem tem o assistente no plano. */
+function FranquiaDoAssistente() {
+  const temNoPlano = useFeature('assistant');
+  const status = useAssistantStatus(temNoPlano);
+  if (!temNoPlano || !status.data?.enabled) return null;
+  return (
+    <Card id="assistente">
+      <CardHeader
+        title="Assistente com IA"
+        description={`O plano inclui ${status.data.month.included} perguntas por mês. Passou disso, dá para comprar um pacote extra, pago uma vez só.`}
+      />
+      <div className="px-5 py-4">
+        <Franquia status={status.data} />
+      </div>
+    </Card>
+  );
+}
+
 function formatarEspaco(bytes: number): string {
   if (bytes < 1024 * MB) return `${Math.round(bytes / MB)} MB`;
   return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(bytes / (1024 * MB))} GB`;

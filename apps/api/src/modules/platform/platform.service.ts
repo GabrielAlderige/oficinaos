@@ -5,6 +5,10 @@ import {
   FOUNDER_SLOTS,
   FOUNDER_TRIAL_DAYS,
   situacaoDaAssinatura,
+  ASSISTANT_MONTHLY_INCLUDED,
+  dayKey,
+  type AssistantCosts,
+  type AssistantCostsQuery,
   type ExtendTrialInput,
   type MakeFounderInput,
   type MarkSetupDoneInput,
@@ -335,5 +339,125 @@ export class PlatformService {
     const oficina = visao.organizations.find((o) => o.id === organizationId);
     if (!oficina) throw notFound('Oficina não encontrada.');
     return oficina;
+  }
+
+  /**
+   * Custo do assistente com IA por oficina, num mês (D94).
+   *
+   * O mês é o da franquia (`assistant_usage.month`, no fuso de cada oficina);
+   * a receita de pacote é a do mês em que o PIX caiu, no fuso de Brasília. O
+   * custo é o gravado pergunta a pergunta, pela tabela de preço do modelo — o
+   * que não tinha preço aparece em `uncosted`, nunca somado como zero calado.
+   */
+  async assistantCosts(query: AssistantCostsQuery): Promise<AssistantCosts> {
+    const month = query.month ?? dayKey(new Date(), 'America/Sao_Paulo').slice(0, 7);
+    const usdBrl = this.deps.env.USD_BRL;
+    const reais = (micro: number) => Math.round((micro * usdBrl) / 10_000);
+
+    const { linhas, modelos } = await withPlatformAdmin(this.deps.db, async (tx) => {
+      const linhas = await tx.execute<Record<string, string | number | null>>(sql`
+        with uso as (
+          select organization_id,
+            count(*) filter (where source = 'PLAN' and status in ('RESERVED', 'DONE')) as questions_plan,
+            count(*) filter (where source = 'PACK' and status in ('RESERVED', 'DONE')) as questions_pack,
+            count(*) filter (where status = 'FAILED') as failed,
+            coalesce(sum(calls), 0) as calls,
+            coalesce(sum(input_tokens), 0) as input_tokens,
+            coalesce(sum(output_tokens), 0) as output_tokens,
+            coalesce(sum(cache_read_tokens), 0) as cache_read_tokens,
+            coalesce(sum(cache_write_tokens), 0) as cache_write_tokens,
+            coalesce(sum(cost_micro_usd), 0) as cost_micro_usd,
+            count(*) filter (where status in ('DONE', 'FAILED') and calls > 0 and cost_micro_usd is null) as uncosted
+          from assistant_usage
+          where month = ${month}
+          group by organization_id
+        ),
+        pacotes as (
+          select organization_id, count(*) as packs_paid, coalesce(sum(price_cents), 0) as pack_revenue_cents
+          from assistant_packs
+          where status = 'PAID' and to_char(paid_at at time zone 'America/Sao_Paulo', 'YYYY-MM') = ${month}
+          group by organization_id
+        )
+        select o.id as organization_id, o.name, p.code as plan,
+          coalesce(u.questions_plan, 0) as questions_plan,
+          coalesce(u.questions_pack, 0) as questions_pack,
+          coalesce(u.failed, 0) as failed,
+          coalesce(u.calls, 0) as calls,
+          coalesce(u.input_tokens, 0) as input_tokens,
+          coalesce(u.output_tokens, 0) as output_tokens,
+          coalesce(u.cache_read_tokens, 0) as cache_read_tokens,
+          coalesce(u.cache_write_tokens, 0) as cache_write_tokens,
+          coalesce(u.cost_micro_usd, 0) as cost_micro_usd,
+          coalesce(u.uncosted, 0) as uncosted,
+          coalesce(k.packs_paid, 0) as packs_paid,
+          coalesce(k.pack_revenue_cents, 0) as pack_revenue_cents
+        from organizations o
+        left join uso u on u.organization_id = o.id
+        left join pacotes k on k.organization_id = o.id
+        left join subscriptions s on s.organization_id = o.id
+        left join plans p on p.id = s.plan_id
+        where u.organization_id is not null or k.organization_id is not null
+        order by coalesce(u.cost_micro_usd, 0) desc, o.name
+      `);
+      const modelos = await tx.execute<{ model: string; questions: string | number; cost_micro_usd: string | number }>(sql`
+        select model,
+          count(*) filter (where status in ('RESERVED', 'DONE')) as questions,
+          coalesce(sum(cost_micro_usd), 0) as cost_micro_usd
+        from assistant_usage
+        where month = ${month}
+        group by model
+        order by 3 desc
+      `);
+      return { linhas: linhas.rows, modelos: modelos.rows };
+    });
+
+    const n = (valor: string | number | null | undefined) => Number(valor ?? 0);
+    const rows = linhas.map((l) => {
+      const costMicroUsd = n(l.cost_micro_usd);
+      return {
+        organizationId: String(l.organization_id),
+        name: String(l.name),
+        plan: l.plan === null ? null : String(l.plan),
+        questionsPlan: n(l.questions_plan),
+        questionsPack: n(l.questions_pack),
+        failed: n(l.failed),
+        calls: n(l.calls),
+        inputTokens: n(l.input_tokens),
+        outputTokens: n(l.output_tokens),
+        cacheReadTokens: n(l.cache_read_tokens),
+        cacheWriteTokens: n(l.cache_write_tokens),
+        costMicroUsd,
+        costBrlCents: reais(costMicroUsd),
+        uncosted: n(l.uncosted),
+        packsPaid: n(l.packs_paid),
+        packRevenueCents: n(l.pack_revenue_cents),
+      };
+    });
+
+    const somar = (campo: keyof (typeof rows)[number]) => rows.reduce((total, r) => total + (r[campo] as number), 0);
+    const totalMicro = somar('costMicroUsd');
+    return {
+      month,
+      usdBrl,
+      included: ASSISTANT_MONTHLY_INCLUDED,
+      totals: {
+        questionsPlan: somar('questionsPlan'),
+        questionsPack: somar('questionsPack'),
+        failed: somar('failed'),
+        calls: somar('calls'),
+        inputTokens: somar('inputTokens'),
+        outputTokens: somar('outputTokens'),
+        cacheReadTokens: somar('cacheReadTokens'),
+        cacheWriteTokens: somar('cacheWriteTokens'),
+        costMicroUsd: totalMicro,
+        // o total em reais sai do total em dólar, não da soma dos arredondamentos
+        costBrlCents: reais(totalMicro),
+        uncosted: somar('uncosted'),
+        packsPaid: somar('packsPaid'),
+        packRevenueCents: somar('packRevenueCents'),
+      },
+      models: modelos.map((m) => ({ model: m.model, questions: n(m.questions), costMicroUsd: n(m.cost_micro_usd) })),
+      rows,
+    };
   }
 }

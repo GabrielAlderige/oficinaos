@@ -176,6 +176,11 @@ const envSchema = z.object({
   ASSISTANT_MODEL: z.string().default('claude-opus-5-5'),
   /** perguntas por oficina por dia: cada pergunta custa uma chamada ao modelo */
   ASSISTANT_DAILY_LIMIT: z.coerce.number().int().positive().default(200),
+  /**
+   * Dólar em reais, só para a tela de custo do assistente (a Anthropic cobra em
+   * dólar). É uma conta de referência, não câmbio do dia: a tela mostra o valor usado.
+   */
+  USD_BRL: z.coerce.number().positive().default(5.5),
 });
 
 export type Env = z.infer<typeof envSchema>;

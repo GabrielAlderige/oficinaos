@@ -88,6 +88,9 @@ export const NOTIFICATION_TYPES = [
   'FOLLOW_UP_DUE',
   /** pesquisa de satisfação (E49): nota de 0 a 6, para ligar antes de perder o cliente */
   'SATISFACTION_LOW',
+  /** assistente com IA: a franquia do mês chegou a 80% e acabou */
+  'ASSISTANT_QUOTA_WARNING',
+  'ASSISTANT_QUOTA_EXHAUSTED',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
@@ -102,6 +105,8 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   QUOTE_NO_ANSWER: 'Orçamento sem resposta',
   FOLLOW_UP_DUE: 'Contatos de hoje',
   SATISFACTION_LOW: 'Cliente insatisfeito',
+  ASSISTANT_QUOTA_WARNING: 'Assistente perto do limite do mês',
+  ASSISTANT_QUOTA_EXHAUSTED: 'Assistente sem perguntas no mês',
 };
 
 export const MESSAGE_CHANNELS = ['WHATSAPP_LINK', 'WHATSAPP_API', 'EMAIL', 'PUBLIC_PAGE'] as const;

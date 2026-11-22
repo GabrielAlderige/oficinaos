@@ -116,6 +116,7 @@ import { PortalService } from './modules/portal/portal.service';
 import { networkRoutes } from './modules/network/network.routes';
 import { NetworkService } from './modules/network/network.service';
 import { AssistantService, createAssistantModel, type AssistantModel } from './modules/assistant/assistant.service';
+import { AssistantQuotaService } from './modules/assistant/assistant.quota';
 import { ChecklistsService } from './modules/checklists/checklists.service';
 import { tutorialsRoutes } from './modules/tutorials/tutorials.routes';
 import { TutorialsService } from './modules/tutorials/tutorials.service';
@@ -317,13 +318,14 @@ export async function buildApp({
   const parts = new PartsService(deps);
   const appointments = new AppointmentsService(deps, workOrders);
   const dashboard = new DashboardService(deps);
+  const catalogServices = new ServicesService(deps);
   const services: Services = {
     auth: new AuthService(deps),
     organizations: new OrganizationsService(deps),
     members: new MembersService(deps),
     customers,
     vehicles: new VehiclesService(deps),
-    catalogServices: new ServicesService(deps),
+    catalogServices,
     parts,
     workOrders,
     inspections: new InspectionsService(deps),
@@ -366,7 +368,12 @@ export async function buildApp({
     // consulta pelos services de sempre: as mesmas regras e permissões da tela
     portal: new PortalService(deps),
     network: new NetworkService(deps, dashboard, parts),
-    assistant: new AssistantService(deps, assistantModel, { workOrders, customers, parts, appointments }),
+    assistant: new AssistantService(
+      deps,
+      assistantModel,
+      { workOrders, customers, parts, appointments, catalogServices },
+      new AssistantQuotaService(deps),
+    ),
     platform,
     prospects,
     sampleData: new SampleDataService(deps),

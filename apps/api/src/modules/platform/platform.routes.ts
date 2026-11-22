@@ -1,5 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
+  assistantCostsQuerySchema,
+  assistantCostsSchema,
   extendTrialSchema,
   idParamSchema,
   makeFounderSchema,
@@ -23,6 +25,16 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
     '/organizations',
     { config: { auth: 'platform-admin' }, schema: { response: { 200: platformOverviewSchema } } },
     async () => service.overview(),
+  );
+
+  /** custo real do assistente com IA por oficina, no mês (D94) */
+  app.get(
+    '/assistant-costs',
+    {
+      config: { auth: 'platform-admin' },
+      schema: { querystring: assistantCostsQuerySchema, response: { 200: assistantCostsSchema } },
+    },
+    async (request) => service.assistantCosts(request.query),
   );
 
   app.post(

@@ -89,7 +89,9 @@ export const paymentWebhookRoutes: FastifyPluginAsyncZod = async (app) => {
           ? { handled: false, reason: 'evento ignorado' }
           : aviso.providerSubscriptionId
             ? await app.services.billing.handleSubscriptionEvent(aviso)
-            : await service.handleChargeEvent(aviso);
+            : // pacote extra do assistente é cobrança avulsa da PLATFORMA: se a
+              // referência for de um pacote, ele resolve; senão, é cobrança do cliente
+              ((await app.services.assistant.avisoDoGateway(aviso)) ?? (await service.handleChargeEvent(aviso)));
         request.log.info({ provider: request.params.provider, ...resultado }, 'aviso de pagamento');
         return resultado;
       } catch (erro) {

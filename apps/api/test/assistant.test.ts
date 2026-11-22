@@ -1,7 +1,19 @@
 import type { BetaMessage, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { AssistantModel } from '../src/modules/assistant/assistant.service';
-import { addMember, bearer, createPart, createTestApp, signup, type TestApp, type TestSession } from './helpers';
+import {
+  addMember,
+  bearer,
+  createCustomer,
+  createPart,
+  createTestApp,
+  createVehicle,
+  createWorkOrder,
+  moveStock,
+  signup,
+  type TestApp,
+  type TestSession,
+} from './helpers';
 
 type Bloco = Record<string, unknown>;
 
@@ -140,6 +152,187 @@ describe('assistente com IA', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().proposals).toEqual([]);
     expect(JSON.stringify(recebidos[1]!.messages.at(-1))).toContain('"is_error":true');
+  });
+
+  /** Sobe um app com um roteiro que só é preenchido depois de o cenário existir (ids e números). */
+  async function appComRoteiroAberto() {
+    const respostas: BetaMessage[] = [];
+    const roteiro = modeloComRoteiro(respostas);
+    await t.app.close();
+    t = await createTestApp({}, { assistantModel: roteiro.model });
+    dono = await signup(t.app);
+    return { respostas, recebidos: roteiro.recebidos };
+  }
+
+  const usar = (nome: string, input: Record<string, unknown>) =>
+    mensagem([{ type: 'tool_use', id: `tu_${nome}`, name: nome, input }], 'tool_use');
+  const fim = (texto: string) => mensagem([{ type: 'text', text: texto }], 'end_turn');
+
+  async function osDoOnix() {
+    const cliente = await createCustomer(t.app, dono, { name: 'Marta Lima' });
+    const carro = await createVehicle(t.app, dono, cliente.id, { make: 'Chevrolet', model: 'Onix', plate: 'ABC1D23' });
+    return createWorkOrder(t.app, dono, { customerId: cliente.id, vehicleId: carro.id });
+  }
+
+  it('"vela no Onix" vira proposta de item na OS com nome e preço do banco, e o botão grava pela rota da OS', async () => {
+    const { respostas, recebidos } = await appComRoteiroAberto();
+    const os = await osDoOnix();
+    const vela = await createPart(t.app, dono, { name: 'Vela de ignição NGK', salePriceCents: 2_500, initialQuantity: 2 });
+    respostas.push(
+      // o modelo erra o nome de propósito: o cartão tem de mostrar o que está no banco
+      usar('propor_item_na_os', {
+        numero_os: os.number,
+        tipo: 'peca',
+        peca_id: vela.id,
+        servico_id: null,
+        descricao: 'vela qualquer',
+        quantidade: 4,
+        preco_em_reais: null,
+      }),
+      fim('Preparei 4 velas na OS. Confirme no botão.'),
+    );
+
+    const res = await perguntar('põe 4 velas no onix');
+    expect(res.statusCode, res.body).toBe(200);
+    const [proposta] = res.json().proposals;
+    expect(proposta).toMatchObject({
+      kind: 'work_order_item',
+      workOrderId: os.id,
+      workOrderNumber: os.number,
+      vehicleLabel: 'ABC1D23 · Chevrolet Onix',
+      type: 'PART',
+      partId: vela.id,
+      serviceId: null,
+      description: 'Vela de ignição NGK',
+      quantity: 4,
+      unitPriceCents: null,
+      displayPriceCents: 2_500,
+    });
+    // só 2 no estoque: o cartão avisa, mas não impede (o item fica aguardando peça)
+    expect(proposta.warning).toContain('2');
+    expect(JSON.stringify(recebidos[1]!.messages.at(-1))).toContain('25,00');
+
+    const antes = await t.app.inject({ method: 'GET', url: `/api/v1/work-orders/${os.number}`, headers: bearer(dono.accessToken) });
+    expect(antes.json().items, 'o assistente não grava: quem confirma é a pessoa').toHaveLength(0);
+
+    // o que o botão da tela manda, pela rota de sempre
+    const gravado = await t.app.inject({
+      method: 'POST',
+      url: `/api/v1/work-orders/${proposta.workOrderId}/items`,
+      headers: bearer(dono.accessToken),
+      payload: {
+        type: proposta.type,
+        partId: proposta.partId,
+        serviceId: proposta.serviceId,
+        description: '',
+        quantity: proposta.quantity,
+        unitPriceCents: proposta.unitPriceCents,
+      },
+    });
+    expect(gravado.statusCode, gravado.body).toBe(201);
+    expect(gravado.json().items).toMatchObject([
+      { description: 'Vela de ignição NGK', quantity: 4, unitPriceCents: 2_500, totalCents: 10_000 },
+    ]);
+  });
+
+  it('item avulso sem preço volta para o modelo perguntar o preço, sem cartão', async () => {
+    const { respostas, recebidos } = await appComRoteiroAberto();
+    const os = await osDoOnix();
+    respostas.push(
+      usar('propor_item_na_os', {
+        numero_os: os.number,
+        tipo: 'peca',
+        peca_id: null,
+        servico_id: null,
+        descricao: 'Bobina de ignição',
+        quantidade: 1,
+        preco_em_reais: null,
+      }),
+      fim('Qual o preço da bobina?'),
+    );
+    const res = await perguntar('põe uma bobina no onix');
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().proposals).toEqual([]);
+    const resultado = JSON.stringify(recebidos[1]!.messages.at(-1));
+    expect(resultado).toContain('"is_error":true');
+    expect(resultado).toContain('Pergunte');
+  });
+
+  it('OS que não existe ou id inventado viram erro para o modelo, não cartão', async () => {
+    const { respostas, recebidos } = await appComRoteiroAberto();
+    await osDoOnix();
+    respostas.push(
+      mensagem(
+        [
+          {
+            type: 'tool_use',
+            id: 'tu_a',
+            name: 'propor_item_na_os',
+            input: { numero_os: 999, tipo: 'servico', peca_id: null, servico_id: null, descricao: 'Alinhamento', quantidade: 1, preco_em_reais: 80 },
+          },
+          {
+            type: 'tool_use',
+            id: 'tu_b',
+            name: 'propor_entrada_de_estoque',
+            input: { peca_id: 'peca-123', quantidade: 5, custo_unitario_em_reais: 10, observacao: '' },
+          },
+        ],
+        'tool_use',
+      ),
+      fim('Não achei.'),
+    );
+    const res = await perguntar('alinhamento na OS 999 e 5 velas no estoque');
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().proposals).toEqual([]);
+    const resultados = recebidos[1]!.messages.at(-1)!.content as { is_error?: boolean }[];
+    expect(resultados.map((r) => r.is_error)).toEqual([true, true]);
+  });
+
+  it('"chegaram 10 velas a 12 reais" vira proposta de entrada; o saldo só muda no botão', async () => {
+    const { respostas } = await appComRoteiroAberto();
+    const vela = await createPart(t.app, dono, { name: 'Vela de ignição NGK', initialQuantity: 2, initialUnitCostCents: 1_000 });
+    respostas.push(
+      usar('propor_entrada_de_estoque', { peca_id: vela.id, quantidade: 10, custo_unitario_em_reais: 12, observacao: 'NF 4512' }),
+      fim('Preparei a entrada. Confirme no botão.'),
+    );
+    const res = await perguntar('chegaram 10 velas a 12 reais, nf 4512');
+    expect(res.statusCode, res.body).toBe(200);
+    const [proposta] = res.json().proposals;
+    expect(proposta).toEqual({
+      kind: 'stock_entry',
+      partId: vela.id,
+      partName: 'Vela de ignição NGK',
+      unit: 'UN',
+      quantity: 10,
+      unitCostCents: 1_200,
+      reason: 'NF 4512',
+      quantityOnHand: 2,
+    });
+
+    const peca = await t.app.inject({ method: 'GET', url: `/api/v1/parts/${vela.id}`, headers: bearer(dono.accessToken) });
+    expect(peca.json().quantityOnHand, 'nada entrou antes do botão').toBe(2);
+
+    const entrada = await moveStock(t.app, dono, {
+      type: 'ENTRY',
+      partId: proposta.partId,
+      quantity: proposta.quantity,
+      unitCostCents: proposta.unitCostCents,
+      reason: proposta.reason,
+    });
+    expect(entrada.statusCode, entrada.body).toBe(201);
+    expect(entrada.json().part.quantityOnHand).toBe(12);
+  });
+
+  it('mecânico pode propor item na OS, mas não entrada de estoque nem peça nova', async () => {
+    const { respostas, recebidos } = await appComRoteiroAberto();
+    mecanico = await addMember(t.app, dono, 'MECHANIC', 'Zé');
+    respostas.push(fim('Oi!'));
+    expect((await perguntar('oi', mecanico)).statusCode).toBe(200);
+    const nomes = (recebidos[0]!.tools ?? []).map((tool) => (tool as { name: string }).name);
+    expect(nomes).toContain('propor_item_na_os');
+    expect(nomes).toContain('ver_ordem_de_servico');
+    expect(nomes).not.toContain('propor_entrada_de_estoque');
+    expect(nomes).not.toContain('propor_cadastro_de_peca');
   });
 
   it('recusa da IA vira uma resposta educada, não um erro', async () => {

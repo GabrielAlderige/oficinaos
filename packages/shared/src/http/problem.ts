@@ -14,6 +14,8 @@ export const ErrorCode = {
   RATE_LIMITED: 'RATE_LIMITED',
   /** assistente com IA (E49) sem a chave configurada no servidor */
   ASSISTANT_DISABLED: 'ASSISTANT_DISABLED',
+  /** a franquia do mês acabou e não há pacote extra (a oficina compra mais) */
+  ASSISTANT_QUOTA_EXHAUSTED: 'ASSISTANT_QUOTA_EXHAUSTED',
   INTERNAL: 'INTERNAL',
   // auth
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',

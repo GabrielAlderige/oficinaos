@@ -624,6 +624,27 @@
       "when": 1794585788161,
       "tag": "0088_orcamento_desconto",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795360820819,
+      "tag": "0089_assistente_franquia",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795360838027,
+      "tag": "0090_assistente_franquia_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795362352521,
+      "tag": "0091_assistente_custo_plataforma",
+      "breakpoints": true
     }
   ]
 }

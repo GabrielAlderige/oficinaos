@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AssistantCosts,
   ExtendTrialInput,
   MakeFounderInput,
   MarkSetupDoneInput,
@@ -101,5 +102,13 @@ export function useDownloadProspects() {
       URL.revokeObjectURL(url);
       return nome;
     },
+  });
+}
+
+/** Custo do assistente com IA por oficina no mês (D94). */
+export function useAssistantCosts(month: string) {
+  return useQuery({
+    queryKey: ['platform', 'assistant-costs', month],
+    queryFn: () => api<AssistantCosts>(`/platform/assistant-costs?month=${month}`),
   });
 }

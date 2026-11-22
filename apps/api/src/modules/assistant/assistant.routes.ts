@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import { assistantChatSchema, assistantReplySchema, assistantStatusSchema } from '@oficinaos/shared';
-import { getAuth } from '../../core/auth-context';
+import { assistantChatSchema, assistantPackSchema, assistantReplySchema, assistantStatusSchema } from '@oficinaos/shared';
+import { clientInfo, getAuth } from '../../core/auth-context';
 
 /**
  * Assistente com IA (E49), no plano Nitro. Qualquer pessoa da equipe pode
@@ -24,5 +24,15 @@ export const assistantRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: { body: assistantChatSchema, response: { 200: assistantReplySchema } },
     },
     async (request) => service.chat(getAuth(request), request.body),
+  );
+
+  // pacote extra pré-pago: quem paga a assinatura compra; o Pix sai do gateway da plataforma
+  app.post(
+    '/packs',
+    {
+      config: { auth: 'billing:manage', feature: 'assistant', rateLimit: { max: 10, timeWindow: '1 minute' } },
+      schema: { response: { 201: assistantPackSchema } },
+    },
+    async (request, reply) => reply.code(201).send(await service.comprarPacote(getAuth(request), clientInfo(request))),
   );
 };

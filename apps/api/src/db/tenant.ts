@@ -21,6 +21,7 @@ type ContextKey =
   | 'app.charge_provider_ref'
   | 'app.pos_order_ref'
   | 'app.subscription_provider_ref'
+  | 'app.assistant_pack_ref'
   | 'app.job_runner'
   | 'app.phone_number_ref'
   | 'app.platform_admin';
@@ -148,6 +149,14 @@ export function withSubscriptionRef<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   return withDbContext(db, { 'app.subscription_provider_ref': providerSubscriptionId }, fn);
+}
+
+/**
+ * Capacidade do aviso do pacote extra do assistente: o id da cobrança no
+ * gateway lê exatamente aquele pacote, para a API descobrir a oficina que pagou.
+ */
+export function withAssistantPackRef<T>(db: Database, providerChargeId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return withDbContext(db, { 'app.assistant_pack_ref': providerChargeId }, fn);
 }
 
 /**

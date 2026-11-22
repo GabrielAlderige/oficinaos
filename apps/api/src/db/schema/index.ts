@@ -28,3 +28,4 @@ export * from './vehicle-specs';
 export * from './tutorials';
 export * from './prospects';
 export * from './pos';
+export * from './assistant';
