@@ -190,4 +190,39 @@ describe('franquia do assistente com IA', () => {
     expect(deste.map((l) => l.source)).toEqual(['PACK']);
     expect((await status()).month.packBalance).toBe(299);
   });
+
+  it('Pix vencido sai da tela e comprar de novo gera outro; clique duplo durante a geração não duplica', async () => {
+    await subir();
+    const doc = await t.app.inject({
+      method: 'PATCH',
+      url: '/api/v1/organization',
+      headers: bearer(dono.accessToken),
+      payload: { document: '11.222.333/0001-81' },
+    });
+    expect(doc.statusCode, doc.body).toBe(200);
+    const comprar = () => t.app.inject({ method: 'POST', url: '/api/v1/assistant/packs', headers: bearer(dono.accessToken) });
+    const organizationId = await orgId();
+    const noBanco = (consulta: ReturnType<typeof sql>) =>
+      withTenant(testDb().db, { organizationId }, async (tx) => (await tx.execute<Record<string, unknown>>(consulta)).rows);
+
+    const primeiro = (await comprar()).json();
+    // quatro dias depois, sem ninguém pagar e sem aviso do gateway
+    await noBanco(sql`update assistant_packs set created_at = now() - interval '4 days' where id = ${primeiro.id}`);
+    expect((await status()).pendingPack, 'Pix vencido não aparece').toBeNull();
+
+    const segundo = await comprar();
+    expect(segundo.statusCode, segundo.body).toBe(201);
+    expect(segundo.json().id, 'gera uma cobrança nova').not.toBe(primeiro.id);
+    const situacoes = await noBanco(sql`select id, status from assistant_packs order by created_at`);
+    expect(situacoes.map((l) => l.status)).toEqual(['EXPIRED', 'PENDING']);
+    expect((await status()).pendingPack.id).toBe(segundo.json().id);
+
+    // um pacote ainda sem cobrança, criado agora: é o primeiro clique falando com o gateway
+    await noBanco(sql`update assistant_packs set status = 'CANCELED' where status = 'PENDING'`);
+    await noBanco(
+      sql`insert into assistant_packs (id, organization_id, questions, price_cents, provider) values (gen_random_uuid(), ${organizationId}, 300, 9900, 'simulador')`,
+    );
+    const duplo = await comprar();
+    expect(duplo.statusCode, 'o segundo clique espera, não gera outra cobrança').toBe(409);
+  });
 });

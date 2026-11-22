@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { GRACE_DAYS } from '@oficinaos/shared';
+import { GRACE_DAYS, proximoVencimento } from '@oficinaos/shared';
 import { withTenant } from '../src/db/tenant';
 import { SimuladorPaymentGateway } from '../src/integrations/payments/gateway';
 import { addMember, bearer, createCustomer, createTestApp, signup, testDb, type TestApp, type TestSession } from './helpers';
@@ -238,7 +238,8 @@ describe('assinatura do SaaS', () => {
     const dados = await visao();
     expect(dados.status).toBe('ACTIVE');
     // o período conta do vencimento, não do dia do pagamento: adiantar não come dias
-    const fim = new Date(Date.parse(`${vence}T12:00:00-03:00`) + 30 * 86_400_000).toISOString();
+    // um mês de CALENDÁRIO (como o gateway renova), não 30 dias: em dezembro a conta de 30 dias errava por um
+    const fim = new Date(`${proximoVencimento(vence, 'MONTHLY')}T12:00:00-03:00`).toISOString();
     expect(dados.currentPeriodEnd).toBe(fim);
     expect(dados.emTeste, 'pagou: o teste acabou').toBe(false);
     expect(dados.payments[0]!.amountCents).toBe(39_900);

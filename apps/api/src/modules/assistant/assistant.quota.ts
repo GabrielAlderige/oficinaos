@@ -84,6 +84,12 @@ function primeiroDoMesSeguinte(mes: string): string {
 
 const CONTA = ['RESERVED', 'DONE'] as const;
 
+/** a cobrança do pacote vence em 3 dias: depois disso o Pix não serve mais na tela */
+const PRAZO_DO_PIX_MS = 3 * 86_400_000;
+/** pacote sem cobrança há mais que isso foi largado no meio (queda da API): gera outro */
+const GERANDO_MS = 2 * 60_000;
+const pixValido = (row: { createdAt: Date }) => Date.now() - row.createdAt.getTime() < PRAZO_DO_PIX_MS;
+
 export interface Reserva {
   id: string;
   source: 'PLAN' | 'PACK';
@@ -161,7 +167,8 @@ export class AssistantQuotaService {
           level: quota.level,
           resetsOn: primeiroDoMesSeguinte(mes),
         },
-        pendingPack: pendente ? this.pacoteDto(pendente) : null,
+        // Pix vencido não volta para a tela: a pessoa compra de novo e recebe um válido
+        pendingPack: pendente?.providerChargeId && pixValido(pendente) ? this.pacoteDto(pendente) : null,
         pack: { questions: ASSISTANT_PACK.questions, priceCents: ASSISTANT_PACK.priceCents },
       };
     });
@@ -308,18 +315,35 @@ export class AssistantQuotaService {
 
   /**
    * Compra o pacote: cria a cobrança avulsa no gateway da plataforma (o mesmo
-   * da assinatura). Já existe um pendente? Devolve ele — clique duplo e
-   * "comprar de novo" não geram duas cobranças.
+   * da assinatura). Já existe um pendente com Pix válido? Devolve ele — clique
+   * duplo e "comprar de novo" não geram duas cobranças. Clique duplo enquanto a
+   * primeira cobrança ainda está sendo gerada recebe 409. Pix vencido (3 dias)
+   * é cancelado e dá lugar a um novo.
    */
   async comprarPacote(auth: AuthContext, client: ClientInfo): Promise<AssistantPack> {
+    let vencida: string | null = null;
     const preparo = await withTenant(this.deps.db, auth, async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`assistant-pack:${auth.organizationId}`}))`);
       const [pendente] = await tx
         .select()
         .from(assistantPacks)
         .where(and(eq(assistantPacks.organizationId, auth.organizationId), eq(assistantPacks.status, 'PENDING')))
+        .orderBy(desc(assistantPacks.createdAt))
         .limit(1);
-      if (pendente?.providerChargeId) return { tipo: 'pronto' as const, pacote: this.pacoteDto(pendente) };
+      if (pendente?.providerChargeId && pixValido(pendente)) return { tipo: 'pronto' as const, pacote: this.pacoteDto(pendente) };
+      if (pendente && !pendente.providerChargeId && Date.now() - pendente.createdAt.getTime() < GERANDO_MS) {
+        // o primeiro clique ainda está falando com o gateway: o segundo não pode gerar outra cobrança
+        throw new AppError(409, ErrorCode.CONFLICT, 'Gerando a cobrança', 'A cobrança do pacote está sendo gerada. Aguarde alguns segundos.');
+      }
+      if (pendente) {
+        // Pix vencido, ou cobrança largada no meio: sai da frente. Se o antigo
+        // ainda for pago, o aviso do gateway libera do mesmo jeito.
+        await tx
+          .update(assistantPacks)
+          .set({ status: pendente.providerChargeId ? 'EXPIRED' : 'CANCELED' })
+          .where(eq(assistantPacks.id, pendente.id));
+        vencida = pendente.providerChargeId;
+      }
 
       const oficina = await orgRepo.findOrganization(tx, auth.organizationId);
       if (!oficina) throw notFound('Oficina não encontrada.');
@@ -333,22 +357,26 @@ export class AssistantQuotaService {
       }
       const assinatura = await billingRepo.findSubscription(tx, auth.organizationId);
       const dono = await billingRepo.ownerContact(tx, auth.organizationId);
-      const id = pendente?.id ?? uuidv7();
-      if (!pendente) {
-        await tx.insert(assistantPacks).values({
-          id,
-          organizationId: auth.organizationId,
-          questions: ASSISTANT_PACK.questions,
-          priceCents: ASSISTANT_PACK.priceCents,
-          provider: this.deps.gateway.driver,
-          createdBy: auth.userId,
-        });
-      }
+      const id = uuidv7();
+      await tx.insert(assistantPacks).values({
+        id,
+        organizationId: auth.organizationId,
+        questions: ASSISTANT_PACK.questions,
+        priceCents: ASSISTANT_PACK.priceCents,
+        provider: this.deps.gateway.driver,
+        createdBy: auth.userId,
+      });
       const tz = oficina.timezone;
       const venceEm = dayKey(new Date(Date.now() + 3 * 86_400_000), tz);
       return { tipo: 'novo' as const, id, oficina, assinatura, email: oficina.email ?? dono?.email ?? null, venceEm };
     });
     if (preparo.tipo === 'pronto') return preparo.pacote;
+    if (vencida) {
+      // o Pix vencido não deve continuar pagável no gateway (melhor esforço: a nova cobrança sai mesmo se isto falhar)
+      await this.deps.gateway.cancelar(vencida).catch((erro: unknown) => {
+        this.deps.log.warn({ err: erro, providerChargeId: vencida }, 'não deu para cancelar o Pix vencido do pacote');
+      });
+    }
 
     let resposta;
     try {
