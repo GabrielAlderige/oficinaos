@@ -8,6 +8,9 @@ import {
   priceListImportResultSchema,
   priceListImportSchema,
   priceListSchema,
+  saveWebOfferSchema,
+  webOfferListSchema,
+  webOfferSchema,
   workOrderSchema,
 } from '@oficinaos/shared';
 import { clientInfo, getAuth } from '../../core/auth-context';
@@ -27,6 +30,51 @@ export const partsSearchRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: { body: partSearchQuerySchema, response: { 200: partSearchResultSchema } },
     },
     async (request) => service.search(getAuth(request), request.body, clientInfo(request)),
+  );
+
+  /**
+   * Anúncios de loja online salvos pela equipe. Anúncio tem preço de compra:
+   * mesma permissão da busca. Registradas ANTES de `/:id`, que pegaria
+   * "web-offers" como id.
+   */
+  app.get(
+    '/web-offers',
+    {
+      config: { auth: 'parts:view_cost', feature: 'parts_search' },
+      schema: {
+        querystring: z.object({
+          q: z.string().trim().max(80).optional(),
+          limit: z.coerce.number().int().min(1).max(100).default(30),
+        }),
+        response: { 200: webOfferListSchema },
+      },
+    },
+    async (request) => service.listWebOffers(getAuth(request), request.query),
+  );
+
+  app.post(
+    '/web-offers',
+    {
+      config: { auth: 'parts:view_cost', feature: 'parts_search' },
+      schema: { body: saveWebOfferSchema, response: { 200: webOfferSchema, 201: webOfferSchema } },
+    },
+    async (request, reply) => {
+      const { offer, created } = await service.saveWebOffer(getAuth(request), request.body, clientInfo(request));
+      reply.code(created ? 201 : 200);
+      return offer;
+    },
+  );
+
+  app.delete(
+    '/web-offers/:id',
+    {
+      config: { auth: 'parts:view_cost', feature: 'parts_search' },
+      schema: { params: idParamSchema },
+    },
+    async (request, reply) => {
+      await service.deleteWebOffer(getAuth(request), request.params.id, clientInfo(request));
+      reply.code(204);
+    },
   );
 
   app.get(

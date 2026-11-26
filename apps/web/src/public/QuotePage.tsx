@@ -1,6 +1,8 @@
 import type { PublicQuote } from '@oficinaos/shared';
 // direto do módulo de preço (sem Zod): a MESMA conta que o servidor faz na aprovação
 import { computeQuoteSelectionTotals } from '@oficinaos/shared/pricing';
+// também sem Zod: só o nome da loja do link do anúncio
+import { naLoja, nomeDaLojaDoLink } from '@oficinaos/shared/lojas-online';
 import { useEffect, useState } from 'react';
 import { formatBRL, formatDate, formatPhone, formatPlate } from './format';
 import { approveQuote, askQuestion, loadQuote, rejectQuote, type QuoteError } from './quote-api';
@@ -282,6 +284,8 @@ function Item({ item, selecionavel, selecionado, onToggle }: {
           </span>
         </span>
       </label>
+      {/* fora do <label>: tocar no link não pode marcar/desmarcar o item */}
+      {item.offerUrl && /^https?:\/\//i.test(item.offerUrl) && <AnuncioDaPeca url={item.offerUrl} clienteCompra={item.customerBuys} />}
       {item.photos.length > 0 && (
         <div className="mt-3">
           <p className="mb-1 text-sm font-medium">Identificamos este problema no seu veículo:</p>
@@ -301,6 +305,41 @@ function Item({ item, selecionavel, selecionado, onToggle }: {
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * O anúncio da peça que a oficina escolheu mostrar (Mercado Livre, Shopee…).
+ * Peça do cliente: ele compra por aqui e traz — o aviso diz isso com todas as
+ * letras, para ninguém achar que a oficina vai comprar.
+ */
+function AnuncioDaPeca({ url, clienteCompra }: { url: string; clienteCompra: boolean }) {
+  const loja = nomeDaLojaDoLink(url);
+  if (clienteCompra) {
+    return (
+      <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="font-medium">Esta peça é por sua conta</p>
+        <p className="mt-0.5">Compre por este link e traga para a oficina antes do serviço.</p>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className="mt-2 inline-flex items-center gap-1 rounded-lg bg-amber-900 px-3 py-2 font-medium text-white"
+        >
+          Comprar {naLoja(loja)} ↗
+        </a>
+      </div>
+    );
+  }
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-blue-700 underline underline-offset-2"
+    >
+      Ver esta peça {naLoja(loja)} ↗
+    </a>
   );
 }
 

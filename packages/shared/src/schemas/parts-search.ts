@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { OFFER_BADGES, PART_OFFER_AVAILABILITIES, PART_SEARCH_PROVIDERS } from '../enums/parts-search';
-import { optionalText } from './common';
+import { LOJAS_DE_ANUNCIO } from '../lojas-online';
+import { linkDeOfertaSchema, optionalText } from './common';
 
 /**
  * Pesquisa de peças e comparador (E14). A busca é gravada (`part_search_queries`)
@@ -72,7 +73,49 @@ export const addOfferToWorkOrderSchema = z.object({
   /** vazio = o sugerido pela margem */
   unitPriceCents: cents.nullable().default(null),
   isOptional: z.boolean().default(false),
+  /** anúncio de loja online: o link vai junto e pode aparecer no orçamento */
+  offerVisibleToCustomer: z.boolean().default(false),
 });
+
+// --------------------- anúncio salvo de loja online ---------------------
+
+/**
+ * O anúncio que a pessoa achou na loja online e colou aqui. Salvo uma vez, ele
+ * entra no comparador de todo mundo da oficina (provider `web_offer`) e pode
+ * virar item da OS com o link junto. O mesmo link salvo de novo ATUALIZA o
+ * preço — anúncio é um só, o preço é que muda.
+ */
+export const saveWebOfferSchema = z.object({
+  url: linkDeOfertaSchema,
+  title: z.string().trim().min(2, 'Diga que peça é').max(200),
+  brand: optionalText(80).default(''),
+  code: optionalText(60).default(''),
+  priceCents: cents.refine((v) => v > 0, 'Informe o preço do anúncio'),
+  shippingCents: cents.default(0),
+  /** dias até chegar, como o anúncio promete; null = não diz */
+  leadTimeDays: z.number().int().min(0).max(120).nullable().default(null),
+  /** o carro para o qual foi procurado (ajuda a achar de novo) */
+  vehicleId: z.uuid().nullable().default(null),
+});
+
+export const webOfferSchema = z.object({
+  id: z.uuid(),
+  url: z.string(),
+  store: z.enum(LOJAS_DE_ANUNCIO),
+  storeName: z.string(),
+  title: z.string(),
+  brand: z.string().nullable(),
+  code: z.string().nullable(),
+  priceCents: z.number().int(),
+  shippingCents: z.number().int(),
+  totalCents: z.number().int(),
+  leadTimeDays: z.number().int().nullable(),
+  vehicleLabel: z.string().nullable(),
+  savedAt: z.string(),
+  savedByName: z.string().nullable(),
+});
+
+export const webOfferListSchema = z.object({ items: z.array(webOfferSchema) });
 
 // --------------------- lista de preço do fornecedor ---------------------
 
@@ -121,3 +164,5 @@ export type PriceListImportInput = z.output<typeof priceListImportSchema>;
 export type PriceList = z.infer<typeof priceListSchema>;
 export type PriceListItem = z.infer<typeof priceListItemSchema>;
 export type PriceListImportResult = z.infer<typeof priceListImportResultSchema>;
+export type SaveWebOfferInput = z.output<typeof saveWebOfferSchema>;
+export type WebOffer = z.infer<typeof webOfferSchema>;

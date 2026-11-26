@@ -131,7 +131,7 @@ describe('pesquisa de peças', () => {
   it('o provider falso vem desligado: nenhuma oferta de demonstração sem pedir', async () => {
     const resultado = await buscar('pastilha');
     expect(resultado.offers.some((oferta) => oferta.isMock)).toBe(false);
-    expect(resultado.providers.map((p) => p.provider)).toEqual(['internal', 'price_list', 'rfq']);
+    expect(resultado.providers.map((p) => p.provider)).toEqual(['internal', 'price_list', 'rfq', 'web_offer']);
   });
 
   it('a lista de preço importada vira oferta, com o prazo do fornecedor', async () => {

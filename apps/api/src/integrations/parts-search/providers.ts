@@ -1,8 +1,10 @@
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import { parseQuantity } from '@oficinaos/shared';
+import { LOJA_LABELS, nomeDaLojaDoLink, parseQuantity } from '@oficinaos/shared';
 import { likeContains } from '../../core/normalize';
 import { partMatches } from '../../modules/parts/parts.repository';
+import { webOfferMatches } from '../../modules/parts-search/parts-search.repository';
 import {
+  partWebOffers,
   parts,
   supplierPriceListItems,
   supplierQuoteInvites,
@@ -241,8 +243,61 @@ const supplierQuotes: PartSearchProvider = {
   },
 };
 
+/** Anúncio mais velho que isto sai do comparador: preço de loja online muda toda semana. */
+export const ANUNCIO_VALE_DIAS = 90;
+
 /**
- * 4) Provider FALSO, desligado por padrão (`PARTS_SEARCH_MOCK=true` liga).
+ * 4) Os anúncios de loja online que a equipe salvou (Mercado Livre, Shopee,
+ * Amazon, autopeça com site). Não é busca na loja — é a memória da oficina: o
+ * anúncio que alguém achou semana passada para o Gol volta aqui quando outro
+ * Gol pedir a mesma peça, com a data em que o preço foi visto.
+ */
+const webOffers: PartSearchProvider = {
+  id: 'web_offer',
+  isMock: false,
+  capabilities: { price: true, shipping: true, stock: false, fitment: false },
+  async search({ tx, organizationId }, query) {
+    const linhas = await tx
+      .select()
+      .from(partWebOffers)
+      .where(
+        and(
+          eq(partWebOffers.organizationId, organizationId),
+          webOfferMatches(query),
+          sql`coalesce(${partWebOffers.updatedAt}, ${partWebOffers.createdAt}) > now() - make_interval(days => ${ANUNCIO_VALE_DIAS})`,
+        ),
+      )
+      .orderBy(sql`${partWebOffers.priceCents} + ${partWebOffers.shippingCents}`)
+      .limit(MAX_OFFERS_PER_PROVIDER);
+
+    return linhas.map(
+      (linha): RawOffer => ({
+        title: linha.title,
+        brand: linha.brand,
+        code: linha.code,
+        priceCents: linha.priceCents,
+        shippingCents: linha.shippingCents,
+        availability: 'TO_ORDER',
+        leadTimeDays: linha.leadTimeDays,
+        supplierId: null,
+        // a "fornecedora" é a loja: é o nome que a pessoa reconhece na tela
+        supplierName: linha.store === 'outra' ? nomeDaLojaDoLink(linha.url) : LOJA_LABELS[linha.store],
+        partId: null,
+        availableQuantity: null,
+        offerUrl: linha.url,
+        raw: {
+          origem: 'anuncio',
+          loja: linha.store,
+          anuncioId: linha.id,
+          salvoEm: (linha.updatedAt ?? linha.createdAt).toISOString(),
+        },
+      }),
+    );
+  },
+};
+
+/**
+ * 5) Provider FALSO, desligado por padrão (`PARTS_SEARCH_MOCK=true` liga).
  * Existe para desenvolver a tela sem lista importada, e **toda** oferta dele
  * vem com `isMock`, que a interface mostra como "DADOS DE DEMONSTRAÇÃO"
  * (ARCHITECTURE §12). Nunca é preço real e nunca é ligado em produção.
@@ -279,7 +334,11 @@ const mock: PartSearchProvider = {
   },
 };
 
-/** Os providers que a oficina tem hoje. Marketplace entra aqui quando puder. */
+/**
+ * Os providers que a oficina tem hoje. Marketplace AUTOMÁTICO (API oficial)
+ * entra aqui quando puder; até lá, a loja online chega pelo anúncio salvo.
+ */
 export function partSearchProviders(options: { mock: boolean }): PartSearchProvider[] {
-  return options.mock ? [internalInventory, priceList, supplierQuotes, mock] : [internalInventory, priceList, supplierQuotes];
+  const reais = [internalInventory, priceList, supplierQuotes, webOffers];
+  return options.mock ? [...reais, mock] : reais;
 }

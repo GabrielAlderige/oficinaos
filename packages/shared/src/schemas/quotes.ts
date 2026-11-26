@@ -98,6 +98,10 @@ export const quoteItemSchema = z.object({
   /** recomendado: o cliente pode desmarcar */
   isOptional: z.boolean(),
   position: z.number().int(),
+  /** anúncio da peça que a oficina escolheu mostrar (Mercado Livre…) */
+  offerUrl: z.string().nullable().default(null),
+  /** a peça é comprada pelo cliente, pelo link, e trazida para a oficina */
+  customerBuys: z.boolean().default(false),
   /** fotos daquele item ("identificamos este problema no seu veículo") */
   photos: z.array(z.object({ id: z.uuid(), url: z.string(), caption: z.string().nullable() })).default([]),
 });

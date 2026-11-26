@@ -189,6 +189,13 @@ export const workOrderItems = pgTable(
     commissionBps: integer(),
     commissionUserId: uuid().references(() => users.id),
     position: integer().notNull().default(0),
+    /**
+     * Anúncio da peça numa loja online (Mercado Livre, Shopee, autopeça com
+     * site). Mostra o preço de compra, então segue a regra do custo — a não
+     * ser que a oficina marque para o cliente ver no orçamento.
+     */
+    offerUrl: text(),
+    offerVisibleToCustomer: boolean().notNull().default(false),
     ...timestamps,
   },
   (t) => [
@@ -210,6 +217,12 @@ export const workOrderItems = pgTable(
     }),
     index('work_order_items_order_idx').on(t.organizationId, t.workOrderId, t.position),
     check('work_order_items_type_check', sql`${t.type} in (${list(WORK_ORDER_ITEM_TYPES)})`),
+    /** só http(s): este link aparece na página pública do orçamento */
+    check(
+      'work_order_items_offer_url_check',
+      sql`${t.offerUrl} is null or (${t.offerUrl} ~* '^https?://' and length(${t.offerUrl}) <= 2000)`,
+    ),
+    check('work_order_items_offer_visible_check', sql`${t.offerUrl} is not null or not ${t.offerVisibleToCustomer}`),
     check('work_order_items_approval_check', sql`${t.approvalStatus} in (${list(ITEM_APPROVAL_STATUSES)})`),
     check('work_order_items_sourcing_check', sql`${t.sourcing} in (${list(ITEM_SOURCINGS)})`),
     check('work_order_items_stock_status_check', sql`${t.stockStatus} in (${list(ITEM_STOCK_STATUSES)})`),

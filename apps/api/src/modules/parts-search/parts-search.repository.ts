@@ -3,8 +3,10 @@ import { likeContains } from '../../core/normalize';
 import {
   partOffers,
   partSearchQueries,
+  partWebOffers,
   supplierPriceListItems,
   suppliers,
+  users,
   vehicles,
 } from '../../db/schema';
 import type { Tx } from '../../db/tenant';
@@ -165,4 +167,92 @@ export async function countPriceListItems(tx: Tx, organizationId: string, suppli
     )
     .groupBy(supplierPriceListItems.supplierId);
   return new Map(rows.map((row) => [row.supplierId, row.total]));
+}
+
+// ------------------------- anúncio salvo de loja online -------------------------
+
+export type PartWebOfferRow = typeof partWebOffers.$inferSelect;
+
+/**
+ * Salvar o mesmo link de novo ATUALIZA o anúncio (preço, frete, prazo, data):
+ * anúncio é um só, o preço é que muda. `xmax = 0` diz se a linha é nova.
+ */
+export async function upsertWebOffer(tx: Tx, values: typeof partWebOffers.$inferInsert) {
+  const agora = new Date();
+  const [row] = await tx
+    .insert(partWebOffers)
+    .values({ ...values, updatedAt: agora })
+    .onConflictDoUpdate({
+      target: [partWebOffers.organizationId, partWebOffers.url],
+      set: {
+        store: values.store,
+        title: values.title,
+        brand: values.brand,
+        code: values.code,
+        priceCents: values.priceCents,
+        shippingCents: values.shippingCents,
+        leadTimeDays: values.leadTimeDays,
+        vehicleId: values.vehicleId,
+        savedBy: values.savedBy,
+        updatedAt: agora,
+      },
+    })
+    .returning({ id: partWebOffers.id, created: sql<boolean>`xmax = 0` });
+  return row!;
+}
+
+const webOfferColumns = {
+  offer: partWebOffers,
+  savedByName: users.name,
+  vehicleMake: vehicles.make,
+  vehicleModel: vehicles.model,
+  vehiclePlate: vehicles.plate,
+};
+
+function webOfferSelect(tx: Tx) {
+  return tx
+    .select(webOfferColumns)
+    .from(partWebOffers)
+    .leftJoin(users, eq(users.id, partWebOffers.savedBy))
+    .leftJoin(
+      vehicles,
+      and(eq(vehicles.organizationId, partWebOffers.organizationId), eq(vehicles.id, partWebOffers.vehicleId)),
+    );
+}
+
+export async function findWebOffer(tx: Tx, organizationId: string, id: string) {
+  const [row] = await webOfferSelect(tx)
+    .where(and(eq(partWebOffers.organizationId, organizationId), eq(partWebOffers.id, id)))
+    .limit(1);
+  return row;
+}
+
+/** Cada palavra tem que aparecer no título, no código ou na marca: "pastilha gol" acha "Pastilha de Freio Gol G5". */
+export function webOfferMatches(query: string) {
+  const palavras = query
+    .trim()
+    .split(/\s+/)
+    .filter((palavra) => palavra.length >= 2)
+    .slice(0, 8);
+  const alvo = sql`immutable_unaccent(${partWebOffers.title} || ' ' || coalesce(${partWebOffers.code}, '') || ' ' || coalesce(${partWebOffers.brand}, ''))`;
+  const termos = (palavras.length ? palavras : [query.trim()]).map(
+    (palavra) => sql`${alvo} ilike immutable_unaccent(${likeContains(palavra)})`,
+  );
+  return and(...termos)!;
+}
+
+export async function listWebOffers(tx: Tx, organizationId: string, query: { q?: string; limit: number }) {
+  const filtro = query.q?.trim() ? webOfferMatches(query.q) : undefined;
+  return webOfferSelect(tx)
+    .where(and(eq(partWebOffers.organizationId, organizationId), filtro))
+    .orderBy(desc(partWebOffers.updatedAt), desc(partWebOffers.createdAt))
+    .limit(query.limit);
+}
+
+export async function deleteWebOffer(tx: Tx, organizationId: string, id: string) {
+  const apagadas = await tx
+    .delete(partWebOffers)
+    .where(and(eq(partWebOffers.organizationId, organizationId), eq(partWebOffers.id, id)))
+    .returning({ id: partWebOffers.id });
+  return apagadas.length > 0;
 }

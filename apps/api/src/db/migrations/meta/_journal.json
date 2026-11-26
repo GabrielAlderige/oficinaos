@@ -645,6 +645,13 @@
       "when": 1795362352521,
       "tag": "0091_assistente_custo_plataforma",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1795708441162,
+      "tag": "0092_lojas_online",
+      "breakpoints": true
     }
   ]
 }

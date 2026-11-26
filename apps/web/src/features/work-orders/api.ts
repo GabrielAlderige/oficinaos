@@ -215,6 +215,13 @@ export const useUpdateItem = (id: string) =>
     api<WorkOrder>(`/work-orders/${id}/items/${itemId}`, { method: 'PATCH', json: body }),
   );
 
+/** O anúncio da peça (Mercado Livre…): guardar, trocar, tirar, mostrar ao cliente. */
+export const useSetItemOffer = (id: string) =>
+  useWorkOrderMutation(
+    ({ itemId, ...body }: { itemId: string; url: string | null; visibleToCustomer: boolean; costCents?: number | null }) =>
+      api<WorkOrder>(`/work-orders/${id}/items/${itemId}/offer`, { method: 'PUT', json: body }),
+  );
+
 export const useRemoveItem = (id: string) =>
   useWorkOrderMutation((itemId: string) => api<WorkOrder>(`/work-orders/${id}/items/${itemId}`, { method: 'DELETE' }));
 

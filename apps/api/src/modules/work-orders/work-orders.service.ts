@@ -13,7 +13,9 @@ import {
   milliToNumber,
   nextStatus,
   type Page,
+  nomeDaLojaDoLink,
   parseQuantity,
+  type SetItemOfferInput,
   suggestedSalePrice,
   type UpdateWorkOrderInput,
   updateWorkOrderItemSchema,
@@ -401,11 +403,22 @@ export class WorkOrdersService {
     });
   }
 
-  async addItem(auth: AuthContext, id: string, input: WorkOrderItemInput, client: ClientInfo): Promise<WorkOrder> {
+  /**
+   * `extras.unitCostCents`: o custo que veio de fora do catálogo (a oferta da
+   * pesquisa de peças, com frete). Não é campo da API pública — quem digita o
+   * item à mão não informa custo, e o custo só é gravado para quem pode vê-lo.
+   */
+  async addItem(
+    auth: AuthContext,
+    id: string,
+    input: WorkOrderItemInput,
+    client: ClientInfo,
+    extras: { unitCostCents?: number | null } = {},
+  ): Promise<WorkOrder> {
     return withTenant(this.deps.db, auth, async (tx) => {
       const order = await this.lockEditable(tx, auth, id);
       const position = await repo.nextItemPosition(tx, auth.organizationId, id);
-      const item = await this.insertItem(tx, auth, id, input, position);
+      const item = await this.insertItem(tx, auth, id, input, position, extras);
       await this.applyChange(tx, order);
       await this.itemsChanged(tx, auth, order, { added: item.description }, client);
       return this.load(tx, auth, id);
@@ -523,6 +536,64 @@ export class WorkOrdersService {
 
         await this.applyChange(tx, order);
         await this.itemsChanged(tx, auth, order, { changed: item.description }, client, changes);
+      }
+      return this.load(tx, auth, id);
+    });
+  }
+
+  /**
+   * O anúncio da peça numa loja online (Mercado Livre, Shopee, autopeça com
+   * site). Não mexe no preço nem no orçamento já enviado — o orçamento é cópia
+   * congelada —, por isso vale até em item aprovado: é ali que a oficina anota
+   * de onde vai comprar. "Mostrar ao cliente" vale para o PRÓXIMO envio.
+   *
+   * O link mostra o preço de compra, então segue a regra do custo: quem não vê
+   * custo não troca um link escondido (não dá para mexer no que não se vê), e
+   * o custo do anúncio só é gravado por quem pode vê-lo.
+   */
+  async setItemOffer(
+    auth: AuthContext,
+    id: string,
+    itemId: string,
+    input: SetItemOfferInput,
+    client: ClientInfo,
+  ): Promise<WorkOrder> {
+    return withTenant(this.deps.db, auth, async (tx) => {
+      const order = await this.lockEditable(tx, auth, id);
+      const item = await repo.findItem(tx, auth.organizationId, id, itemId);
+      if (!item) throw notFound('Item não encontrado.');
+      if (item.type !== 'PART') {
+        throw validationFailed([{ path: 'body.url', message: 'Link de anúncio é só para item de peça' }]);
+      }
+      const showCost = canSeeCost(auth);
+      if (!showCost && item.offerUrl && !item.offerVisibleToCustomer) {
+        throw new AppError(
+          403,
+          ErrorCode.FORBIDDEN,
+          'Sem permissão',
+          'Este item já tem um anúncio guardado pela equipe de compras. Peça a quem cuida das compras para trocar.',
+        );
+      }
+
+      const patch: ItemPatch = {
+        offerUrl: input.url,
+        offerVisibleToCustomer: input.url !== null && input.visibleToCustomer,
+      };
+      if (showCost && input.url !== null && input.costCents !== undefined && input.costCents !== null) {
+        patch.unitCostCents = input.costCents;
+      }
+      const changes = diffChanges(item, patch);
+      if (Object.keys(changes).length) {
+        await repo.updateItem(tx, itemId, patch);
+        await this.applyChange(tx, order);
+        await this.itemsChanged(
+          tx,
+          auth,
+          order,
+          { changed: item.description, anuncio: input.url ? nomeDaLojaDoLink(input.url) : 'removido' },
+          client,
+          changes,
+        );
       }
       return this.load(tx, auth, id);
     });
@@ -1113,6 +1184,7 @@ export class WorkOrdersService {
     workOrderId: string,
     input: WorkOrderItemInput,
     position: number,
+    extras: { unitCostCents?: number | null } = {},
   ) {
     const parsed = {
       type: input.type,
@@ -1126,12 +1198,17 @@ export class WorkOrdersService {
       sourcing: input.sourcing ?? 'STOCK',
       mechanicUserId: input.mechanicUserId ?? null,
       estimatedMinutes: input.estimatedMinutes ?? null,
+      offerUrl: input.offerUrl ?? null,
+      offerVisibleToCustomer: input.offerVisibleToCustomer ?? false,
     };
     if (parsed.type === 'SERVICE' && parsed.partId) {
       throw validationFailed([{ path: 'body.partId', message: 'Item de serviço não leva peça' }]);
     }
     if (parsed.type === 'PART' && parsed.serviceId) {
       throw validationFailed([{ path: 'body.serviceId', message: 'Item de peça não leva serviço' }]);
+    }
+    if (parsed.type === 'SERVICE' && parsed.offerUrl) {
+      throw validationFailed([{ path: 'body.offerUrl', message: 'Link de anúncio é só para item de peça' }]);
     }
 
     const settings = await readOrganizationSettings(tx, auth.organizationId);
@@ -1171,6 +1248,11 @@ export class WorkOrdersService {
     } else if (unitPriceCents === null) {
       throw validationFailed([{ path: 'body.unitPriceCents', message: 'Informe o preço' }]);
     }
+    // o custo que veio da oferta (anúncio + frete) manda sobre o do catálogo:
+    // é o que a oficina vai pagar DESTA vez — e só quem vê custo grava custo
+    if (extras.unitCostCents !== undefined && extras.unitCostCents !== null && canSeeCost(auth)) {
+      unitCostCents = extras.unitCostCents;
+    }
 
     const quantityMilli = toMilli(parsed.quantity);
     const item = await repo.insertItem(tx, {
@@ -1197,6 +1279,8 @@ export class WorkOrdersService {
       mechanicUserId: parsed.mechanicUserId,
       estimatedMinutes,
       position,
+      offerUrl: parsed.offerUrl,
+      offerVisibleToCustomer: parsed.offerUrl !== null && parsed.offerVisibleToCustomer,
     });
     return item;
   }
@@ -1265,6 +1349,8 @@ export class WorkOrdersService {
       timerStartedAt: tempos.get(item.id)?.runningSince ?? null,
       timerMechanicName: tempos.get(item.id)?.runningMechanicName ?? null,
       position: item.position,
+      offerUrl: showCost || item.offerVisibleToCustomer ? item.offerUrl : null,
+      offerVisibleToCustomer: item.offerVisibleToCustomer,
     }));
 
     return {

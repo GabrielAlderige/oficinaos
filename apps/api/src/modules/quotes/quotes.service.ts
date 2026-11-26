@@ -154,6 +154,10 @@ export class QuotesService {
           totalCents: item.totalCents,
           isOptional: item.isOptional,
           position: index + 1,
+          // o anúncio vai junto SÓ se a oficina marcou "mostrar ao cliente":
+          // o link mostra o preço de compra, e isso é decisão dela
+          offerUrl: item.type === 'PART' && item.offerVisibleToCustomer ? item.offerUrl : null,
+          customerBuys: item.type === 'PART' && item.sourcing === 'CUSTOMER_PROVIDED',
         })),
       );
 
@@ -177,6 +181,10 @@ export class QuotesService {
             discountCents: item.discountCents,
             totalCents: item.totalCents,
             isOptional: item.isOptional,
+            // só entra no hash quando existe: a prova dos orçamentos sem
+            // anúncio continua exatamente a mesma de antes
+            ...(item.offerUrl ? { offerUrl: item.offerUrl } : {}),
+            ...(item.customerBuys ? { customerBuys: true } : {}),
           })),
         }),
       );
@@ -931,6 +939,8 @@ export class QuotesService {
       totalCents: item.totalCents,
       isOptional: item.isOptional,
       position: item.position,
+      offerUrl: item.offerUrl,
+      customerBuys: item.customerBuys,
       photos,
     };
   }

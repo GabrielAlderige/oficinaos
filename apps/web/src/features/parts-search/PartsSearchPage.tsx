@@ -8,10 +8,11 @@ import {
   PART_OFFER_AVAILABILITY_TONES,
   PART_SEARCH_PROVIDER_HINTS,
   PART_SEARCH_PROVIDER_LABELS,
+  termoDeBuscaDaPeca,
   type PartOffer,
   type PartSearchResult,
 } from '@oficinaos/shared';
-import { PackageSearch, Search, TriangleAlert } from 'lucide-react';
+import { PackageSearch, Plus, Search, Store, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -26,6 +27,7 @@ import { formatDateTime } from '../../lib/format';
 import { useAddOfferToWorkOrder, useSearchParts } from './api';
 import { useWorkOrder } from '../work-orders/api';
 import { arrumarBRL } from '../../lib/money-input';
+import { BotoesDeLojas, LinkDoAnuncio, SalvarAnuncioDialog, SeloLojaOnline } from './LojasOnline';
 
 /**
  * Pesquisa de peças e comparador (E14).
@@ -45,6 +47,7 @@ export function PartsSearchPage() {
   const buscar = useSearchParts();
   const [resultado, setResultado] = useState<PartSearchResult | null>(null);
   const [escolhida, setEscolhida] = useState<PartOffer | null>(null);
+  const [salvandoAnuncio, setSalvandoAnuncio] = useState(false);
 
   async function pesquisar(termo: string) {
     const limpo = termo.trim();
@@ -60,12 +63,18 @@ export function PartsSearchPage() {
   }
 
   const indisponiveis = (resultado?.providers ?? []).filter((provider) => !provider.ok);
+  // o termo que vai para a loja: o que foi pesquisado, com o carro da OS
+  const termoDaLoja = termoDeBuscaDaPeca({
+    description: resultado?.query ?? texto,
+    vehicle: os.data?.vehicle ?? null,
+  });
+  const naPrateleira = (resultado?.offers ?? []).some((oferta) => oferta.availability === 'IN_STOCK');
 
   return (
     <>
       <PageHeader
         title="Pesquisar peças"
-        description="Compara o que você já tem na prateleira com a lista dos fornecedores e as cotações respondidas."
+        description="Compara o que você já tem na prateleira com a lista dos fornecedores, as cotações respondidas e os anúncios de lojas online."
         actions={
           os.data ? (
             <Badge tone="accent">
@@ -100,6 +109,15 @@ export function PartsSearchPage() {
         </form>
       </Card>
 
+      {resultado && !buscar.isPending && (
+        <LojasOnlineCard
+          termo={termoDaLoja}
+          semEstoque={!naPrateleira}
+          carro={os.data ? `${os.data.vehicle.make} ${os.data.vehicle.model}` : null}
+          onSalvar={() => setSalvandoAnuncio(true)}
+        />
+      )}
+
       {buscar.isPending && (
         <div className="mt-4 space-y-3">
           {Array.from({ length: 3 }, (_, i) => (
@@ -121,7 +139,7 @@ export function PartsSearchPage() {
               <EmptyState
                 icon={PackageSearch}
                 title="Nenhuma oferta para esse termo"
-                description="Tente o código do fabricante, ou importe a lista de preço do fornecedor no cadastro dele."
+                description="Procure nas lojas online aqui em cima e salve o anúncio que achar, tente o código do fabricante, ou importe a lista de preço do fornecedor no cadastro dele."
               />
             </Card>
           ) : (
@@ -166,7 +184,7 @@ export function PartsSearchPage() {
                 {resultado.providers
                   .map((provider) => `${PART_SEARCH_PROVIDER_LABELS[provider.provider]} (${provider.count})`)
                   .join(' · ')}
-                . {PART_SEARCH_PROVIDER_HINTS.price_list}
+                . {PART_SEARCH_PROVIDER_HINTS.price_list} {PART_SEARCH_PROVIDER_HINTS.web_offer}
               </p>
             </>
           )}
@@ -178,10 +196,22 @@ export function PartsSearchPage() {
           <EmptyState
             icon={PackageSearch}
             title="Procure pelo nome ou pelo código"
-            description="A busca olha o seu estoque, as listas de preço importadas dos fornecedores e o que eles já responderam nas cotações."
+            description="A busca olha o seu estoque, as listas de preço importadas, o que os fornecedores responderam nas cotações e os anúncios de lojas online que a equipe salvou. Depois, um clique abre a mesma busca no Mercado Livre, na Shopee e na Amazon."
           />
         </Card>
       )}
+
+      <SalvarAnuncioDialog
+        aberto={salvandoAnuncio}
+        termo={termoDaLoja}
+        vehicleId={os.data?.vehicle.id ?? null}
+        onClose={() => setSalvandoAnuncio(false)}
+        onSalvo={() => {
+          setSalvandoAnuncio(false);
+          // pesquisa de novo: o anúncio entra no comparador, com os selos
+          if (resultado) void pesquisar(resultado.query);
+        }}
+      />
 
       <AdicionarDialog
         oferta={escolhida}
@@ -190,6 +220,46 @@ export function PartsSearchPage() {
         onClose={() => setEscolhida(null)}
       />
     </>
+  );
+}
+
+/**
+ * A peça não está na prateleira (ou o dono quer comparar): a mesma busca no
+ * Mercado Livre, na Shopee, na Amazon e no Google Shopping, um clique cada. O
+ * anúncio escolhido volta colado e passa a disputar o comparador.
+ */
+function LojasOnlineCard({
+  termo,
+  semEstoque,
+  carro,
+  onSalvar,
+}: {
+  termo: string;
+  semEstoque: boolean;
+  carro: string | null;
+  onSalvar(): void;
+}) {
+  return (
+    <Card className="mt-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="flex items-center gap-1.5 text-sm font-medium">
+            <Store className="size-4 text-muted" aria-hidden="true" />
+            {semEstoque ? 'Não tem na prateleira? Procure nas lojas online' : 'Compare com as lojas online'}
+          </p>
+          <p className="text-xs text-muted">
+            Abre a busca por <span className="font-medium text-foreground">“{termo}”</span>
+            {carro ? ` (do ${carro})` : ''}, do menor preço para o maior. Achou? Salve o anúncio: ele entra na comparação
+            e vira item da OS com o link junto.
+          </p>
+          <BotoesDeLojas termo={termo} className="pt-2" />
+        </div>
+        <Button size="sm" onClick={onSalvar}>
+          <Plus />
+          Salvar anúncio que achei
+        </Button>
+      </div>
+    </Card>
   );
 }
 
@@ -204,6 +274,7 @@ function Oferta({ oferta, onEscolher }: { oferta: PartOffer; onEscolher?: () => 
               {OFFER_BADGE_ICONS[badge]} {OFFER_BADGE_LABELS[badge]}
             </Badge>
           ))}
+          {oferta.provider === 'web_offer' && <SeloLojaOnline />}
           {oferta.isMock && (
             <Badge tone="warning">
               <TriangleAlert className="size-3" aria-hidden="true" /> Dados de demonstração
@@ -243,8 +314,13 @@ function Oferta({ oferta, onEscolher }: { oferta: PartOffer; onEscolher?: () => 
                   ? 'entrega no mesmo dia'
                   : `${oferta.leadTimeDays} ${oferta.leadTimeDays === 1 ? 'dia' : 'dias'}`}
           </span>
-          <span>consultado em {formatDateTime(oferta.fetchedAt)}</span>
+          {oferta.provider === 'web_offer' ? (
+            <span>preço do anúncio salvo: confira antes de comprar</span>
+          ) : (
+            <span>consultado em {formatDateTime(oferta.fetchedAt)}</span>
+          )}
         </p>
+        {oferta.offerUrl && <LinkDoAnuncio url={oferta.offerUrl} rotulo="Abrir o anúncio" className="mt-1.5" />}
       </div>
 
       <div className="text-right">
@@ -278,6 +354,7 @@ function AdicionarDialog({ oferta, workOrderId, workOrderNumber, onClose }: {
   const [quantidade, setQuantidade] = useState('1');
   const [preco, setPreco] = useState('');
   const [recomendado, setRecomendado] = useState(false);
+  const [mostrarLink, setMostrarLink] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   const aberto = Boolean(oferta && workOrderId);
@@ -292,6 +369,7 @@ function AdicionarDialog({ oferta, workOrderId, workOrderNumber, onClose }: {
           setPreco('');
           setQuantidade('1');
           setRecomendado(false);
+          setMostrarLink(false);
           onClose();
         }
       }}
@@ -337,6 +415,23 @@ function AdicionarDialog({ oferta, workOrderId, workOrderNumber, onClose }: {
             />
             Item recomendado (o cliente pode desmarcar no orçamento)
           </label>
+          {oferta?.offerUrl && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 rounded border-border"
+                checked={mostrarLink}
+                onChange={(event) => setMostrarLink(event.target.checked)}
+              />
+              <span>
+                Mostrar o link do anúncio no orçamento do cliente
+                <span className="block text-xs text-muted">
+                  O link fica guardado no item de qualquer jeito, para quem for comprar. Mostrar ao cliente mostra também o
+                  preço da loja.
+                </span>
+              </span>
+            </label>
+          )}
         </div>
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>
@@ -359,6 +454,7 @@ function AdicionarDialog({ oferta, workOrderId, workOrderNumber, onClose }: {
                   quantity: quantidadeNumero,
                   unitPriceCents: preco ? (parseBRL(preco) ?? null) : null,
                   isOptional: recomendado,
+                  offerVisibleToCustomer: mostrarLink,
                 });
                 toast.success(`Peça adicionada à OS nº ${workOrderNumber}.`);
                 onClose();

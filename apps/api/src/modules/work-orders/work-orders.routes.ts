@@ -11,6 +11,7 @@ import {
   myDaySchema,
   paginated,
   reorderItemsSchema,
+  setItemOfferSchema,
   updateWorkOrderItemSchema,
   updateWorkOrderSchema,
   workOrderBoardSchema,
@@ -144,6 +145,17 @@ export const workOrderRoutes: FastifyPluginAsyncZod = async (app) => {
         request.body,
         clientInfo(request),
       ),
+  );
+
+  /** O anúncio da peça (Mercado Livre…): guardar, trocar, tirar, mostrar ao cliente. */
+  app.put(
+    '/:id/items/:itemId/offer',
+    {
+      config: { auth: 'work_orders:write' },
+      schema: { params: itemParams, body: setItemOfferSchema, response: { 200: workOrderSchema } },
+    },
+    async (request) =>
+      service.setItemOffer(getAuth(request), request.params.id, request.params.itemId, request.body, clientInfo(request)),
   );
 
   app.delete(

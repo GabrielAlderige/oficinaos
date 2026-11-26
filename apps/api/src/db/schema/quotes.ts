@@ -152,6 +152,10 @@ export const quoteItems = pgTable(
     totalCents: money().notNull(),
     isOptional: boolean().notNull().default(false),
     position: integer().notNull(),
+    /** o anúncio que a oficina mostrou ao cliente, congelado como o resto */
+    offerUrl: text(),
+    /** a peça sai por conta do cliente, comprada pelo link */
+    customerBuys: boolean().notNull().default(false),
     createdAt: timestamptz().notNull().defaultNow(),
   },
   (t) => [
@@ -169,6 +173,10 @@ export const quoteItems = pgTable(
     index('quote_items_quote_idx').on(t.organizationId, t.quoteId, t.position),
     check('quote_items_type_check', sql`${t.type} in (${list(WORK_ORDER_ITEM_TYPES)})`),
     check('quote_items_quantity_check', sql`${t.quantity} > 0`),
+    check(
+      'quote_items_offer_url_check',
+      sql`${t.offerUrl} is null or (${t.offerUrl} ~* '^https?://' and length(${t.offerUrl}) <= 2000)`,
+    ),
     check('quote_items_money_check', sql`${t.unitPriceCents} >= 0 and ${t.totalCents} >= 0`),
   ],
 );

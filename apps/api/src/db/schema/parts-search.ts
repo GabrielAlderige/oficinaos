@@ -15,7 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { PART_OFFER_AVAILABILITIES, PART_SEARCH_PROVIDERS } from '@oficinaos/shared';
+import { LOJAS_DE_ANUNCIO, PART_OFFER_AVAILABILITIES, PART_SEARCH_PROVIDERS } from '@oficinaos/shared';
 import { id, timestamps, timestamptz } from './_columns';
 import { parts } from './catalog';
 import { suppliers } from './suppliers';
@@ -148,5 +148,51 @@ export const partOffers = pgTable(
     check('part_offers_provider_check', sql`${t.provider} in (${list(PART_SEARCH_PROVIDERS)})`),
     check('part_offers_availability_check', sql`${t.availability} in (${list(PART_OFFER_AVAILABILITIES)})`),
     check('part_offers_price_check', sql`${t.priceCents} >= 0 and ${t.shippingCents} >= 0`),
+  ],
+);
+
+/**
+ * Anúncio de loja online que a equipe achou e salvou (Mercado Livre, Shopee,
+ * Amazon, autopeça com site). Não é busca automática: a pessoa abre a loja pelo
+ * link pronto, escolhe e cola aqui. Daí em diante ele disputa o comparador
+ * (provider `web_offer`) com o estoque, as listas e as cotações.
+ *
+ * Um link, uma linha: salvar o mesmo anúncio de novo atualiza o preço e a data
+ * — e a data aparece na tela, porque preço de anúncio muda toda semana.
+ */
+export const partWebOffers = pgTable(
+  'part_web_offers',
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id),
+    url: text().notNull(),
+    store: text({ enum: LOJAS_DE_ANUNCIO }).notNull(),
+    title: text().notNull(),
+    brand: text(),
+    code: text(),
+    priceCents: money().notNull(),
+    shippingCents: money().notNull().default(0),
+    leadTimeDays: smallint(),
+    /** o carro para o qual foi procurado */
+    vehicleId: uuid(),
+    savedBy: uuid().references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [
+    unique('part_web_offers_org_id_unique').on(t.organizationId, t.id),
+    unique('part_web_offers_org_url_unique').on(t.organizationId, t.url),
+    foreignKey({
+      name: 'part_web_offers_vehicle_fk',
+      columns: [t.organizationId, t.vehicleId],
+      foreignColumns: [vehicles.organizationId, vehicles.id],
+    }),
+    index('part_web_offers_org_idx').on(t.organizationId, t.updatedAt.desc()),
+    index('part_web_offers_title_idx').using('gin', sql`immutable_unaccent(title) gin_trgm_ops`),
+    check('part_web_offers_store_check', sql`${t.store} in (${list(LOJAS_DE_ANUNCIO)})`),
+    check('part_web_offers_url_check', sql`${t.url} ~* '^https?://' and length(${t.url}) <= 2000`),
+    check('part_web_offers_price_check', sql`${t.priceCents} > 0 and ${t.shippingCents} >= 0`),
+    check('part_web_offers_lead_time_check', sql`${t.leadTimeDays} is null or ${t.leadTimeDays} between 0 and 120`),
   ],
 );

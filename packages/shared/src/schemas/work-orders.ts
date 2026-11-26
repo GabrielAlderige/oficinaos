@@ -18,7 +18,7 @@ import {
 import { DASHBOARD_PERIODS } from '../calendar';
 import { ATTACHMENT_KINDS, ATTACHMENT_STATUSES } from '../enums/work-orders';
 import { quantitySchema } from './catalog';
-import { optionalText } from './common';
+import { linkDeOfertaSchema, optionalText } from './common';
 
 const cents = z.number().int().min(0).max(100_000_000);
 const positiveQuantity = quantitySchema.refine((v) => v > 0, 'A quantidade precisa ser maior que zero');
@@ -51,6 +51,10 @@ export const workOrderItemInputSchema = z
     sourcing: z.enum(ITEM_SOURCINGS).default('STOCK'),
     mechanicUserId: z.uuid().nullable().default(null),
     estimatedMinutes: z.number().int().min(1).max(12_000).nullable().default(null),
+    /** anúncio da peça numa loja online (Mercado Livre…): de onde ela vai sair */
+    offerUrl: linkDeOfertaSchema.nullable().default(null),
+    /** o link aparece no orçamento do cliente; sem isso, é só da oficina */
+    offerVisibleToCustomer: z.boolean().default(false),
   })
   .refine((v) => v.serviceId !== null || v.partId !== null || v.description.trim().length >= 2, {
     path: ['description'],
@@ -66,6 +70,21 @@ export const updateWorkOrderItemSchema = z.object({
   sourcing: z.enum(ITEM_SOURCINGS).optional(),
   mechanicUserId: z.uuid().nullable().optional(),
   estimatedMinutes: z.number().int().min(1).max(12_000).nullable().optional(),
+});
+
+/**
+ * O anúncio da peça (Mercado Livre, Shopee, autopeças com site). Mexer nele não
+ * muda o preço nem o que o cliente já recebeu — o orçamento enviado é cópia
+ * congelada —, então vale até em item já aprovado: é ali que a oficina guarda
+ * de onde vai comprar.
+ */
+export const setItemOfferSchema = z.object({
+  /** null = tirar o link */
+  url: linkDeOfertaSchema.nullable(),
+  /** mostrar no orçamento do cliente (vale para o PRÓXIMO envio) */
+  visibleToCustomer: z.boolean().default(false),
+  /** quanto a peça custa no anúncio, com o frete: vira o custo do item (margem) */
+  costCents: cents.nullable().optional(),
 });
 
 export const reorderItemsSchema = z.object({ itemIds: z.array(z.uuid()).min(1).max(200) });
@@ -224,6 +243,13 @@ export const workOrderItemSchema = z.object({
   timerStartedAt: z.string().nullable(),
   timerMechanicName: z.string().nullable(),
   position: z.number().int(),
+  /**
+   * Link do anúncio. Mostra preço de compra, então segue a regra do custo:
+   * null para quem não tem parts:view_cost — a não ser que a oficina tenha
+   * marcado para o cliente ver (aí não é segredo de ninguém).
+   */
+  offerUrl: z.string().nullable(),
+  offerVisibleToCustomer: z.boolean(),
 });
 
 export const workOrderTotalsSchema = z.object({
@@ -539,3 +565,5 @@ export type Inspection = z.infer<typeof inspectionSchema>;
 export type WorkOrderBoard = z.infer<typeof workOrderBoardSchema>;
 export type Attachment = z.infer<typeof attachmentSchema>;
 export type DeliverWorkOrderInput = z.output<typeof deliverWorkOrderSchema>;
+
+export type SetItemOfferInput = z.output<typeof setItemOfferSchema>;

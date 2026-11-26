@@ -4,6 +4,8 @@ import type {
   PartSearchResult,
   PriceList,
   PriceListImportResult,
+  SaveWebOfferInput,
+  WebOffer,
   WorkOrder,
 } from '@oficinaos/shared';
 import { api } from '../../lib/api-client';
@@ -36,7 +38,14 @@ export function useSearchParts() {
 export function useAddOfferToWorkOrder() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ offerId, ...body }: { offerId: string; workOrderId: string; quantity: number; unitPriceCents: number | null; isOptional: boolean }) =>
+    mutationFn: ({ offerId, ...body }: {
+      offerId: string;
+      workOrderId: string;
+      quantity: number;
+      unitPriceCents: number | null;
+      isOptional: boolean;
+      offerVisibleToCustomer: boolean;
+    }) =>
       api<WorkOrder>(`/parts-search/offers/${offerId}/add-to-work-order`, { method: 'POST', json: body }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['work-orders'] });
@@ -63,5 +72,14 @@ export function useImportPriceList(supplierId: string) {
       void queryClient.invalidateQueries({ queryKey: ['parts-search', 'price-list'] });
       void queryClient.invalidateQueries({ queryKey: ['suppliers'] });
     },
+  });
+}
+
+/** Anúncio de loja online que a pessoa achou e colou: entra no comparador de todo mundo. */
+export function useSaveWebOffer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveWebOfferInput) => api<WebOffer>('/parts-search/web-offers', { method: 'POST', json: body }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['parts-search', 'web-offers'] }),
   });
 }

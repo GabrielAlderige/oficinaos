@@ -5,13 +5,14 @@
  * as fontes ao mesmo tempo.
  */
 
-export const PART_SEARCH_PROVIDERS = ['internal', 'price_list', 'rfq', 'mock'] as const;
+export const PART_SEARCH_PROVIDERS = ['internal', 'price_list', 'rfq', 'web_offer', 'mock'] as const;
 export type PartSearchProviderId = (typeof PART_SEARCH_PROVIDERS)[number];
 
 export const PART_SEARCH_PROVIDER_LABELS: Record<PartSearchProviderId, string> = {
   internal: 'Estoque da oficina',
   price_list: 'Lista de preço do fornecedor',
   rfq: 'Cotações respondidas',
+  web_offer: 'Anúncios salvos (lojas online)',
   mock: 'Dados de demonstração',
 };
 
@@ -19,13 +20,17 @@ export const PART_SEARCH_PROVIDER_HINTS: Record<PartSearchProviderId, string> = 
   internal: 'O que já está na prateleira, pelo custo médio.',
   price_list: 'Planilha que o fornecedor mandou, importada no cadastro dele.',
   rfq: 'O que os fornecedores responderam nas cotações por link.',
+  web_offer: 'Anúncios do Mercado Livre, Shopee, Amazon e outras lojas que a equipe salvou. O preço é o do dia em que foi salvo: confira no anúncio antes de comprar.',
   mock: 'Fonte falsa, só para desenvolvimento. Nunca é preço real.',
 };
 
 /**
- * Marketplace (Mercado Livre, Amazon) **não** está aqui: entra quando houver
- * API oficial e termos que permitam, um provider por vez, com a verificação
- * documentada. Scraping, nunca (docs/ROADMAP.md).
+ * Marketplace (Mercado Livre, Amazon) não tem provider AUTOMÁTICO: entra quando
+ * houver API oficial e termos que permitam, um provider por vez, com a
+ * verificação documentada. Scraping, nunca (docs/ROADMAP.md). Até lá, a loja
+ * online chega pelo `web_offer`: a equipe abre a busca da loja (link pronto em
+ * `lojas-online.ts`), escolhe o anúncio e cola aqui — e ele passa a disputar
+ * o comparador com o estoque, as listas e as cotações.
  */
 
 export const PART_OFFER_AVAILABILITIES = ['IN_STOCK', 'TO_ORDER', 'UNAVAILABLE'] as const;

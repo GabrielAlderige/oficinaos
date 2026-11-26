@@ -17,7 +17,7 @@ import {
   type WorkOrder,
   type WorkOrderItem,
 } from '@oficinaos/shared';
-import { Car, ClipboardCheck, History, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
+import { Car, ClipboardCheck, History, Link2, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -53,6 +53,7 @@ import { ItemTimer } from './ItemTimer';
 import { MechanicCard } from './MechanicCard';
 import { VideosCard } from './VideosCard';
 import { ConsultaDoCarroDialog } from '../catalog/ConsultaDoCarro';
+import { ItemAnuncioDialog, LinkDoAnuncio } from '../parts-search/LojasOnline';
 import { CheckInDialog } from './CheckInDialog';
 import { ItemPicker, parseTypedQuantity } from './ItemPicker';
 import { PaymentBadge, StatusActions, StatusBadge, WorkOrderProgress } from './status';
@@ -111,6 +112,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<WorkOrderItem | null>(null);
   const [removing, setRemoving] = useState<WorkOrderItem | null>(null);
+  const [anuncio, setAnuncio] = useState<WorkOrderItem | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
   const [aba, setAba] = useState<Aba>('servico');
   const [consultando, setConsultando] = useState(false);
@@ -217,7 +219,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                       // editável, a coluna do meio carrega DOIS campos e o "×":
                       // com 7rem eles espremem até o número sumir
                       canWrite && editable
-                        ? 'sm:grid-cols-[minmax(0,1fr)_12rem_6rem_4.5rem]'
+                        ? 'sm:grid-cols-[minmax(0,1fr)_12rem_6rem_6.75rem]'
                         : 'sm:grid-cols-[minmax(0,1fr)_7rem_7rem_4.5rem]',
                     )}
                   >
@@ -246,6 +248,13 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                             </span>
                           ))}
                       </span>
+                      {/* peça de loja online: de onde vai sair e se o cliente vê o link */}
+                      {item.type === 'PART' && item.offerUrl && (
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <LinkDoAnuncio url={item.offerUrl} />
+                          {item.offerVisibleToCustomer && <span className="text-xs text-muted">· o cliente vê no orçamento</span>}
+                        </span>
+                      )}
                       {/* cronômetro do serviço (E15): quem executa aperta aqui */}
                       <ItemTimer order={order} item={item} />
                     </span>
@@ -259,6 +268,18 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                     <span className="text-sm font-medium tabular sm:text-right">{formatBRL(item.totalCents)}</span>
                     {canWrite && editable && (
                       <span className="flex justify-end gap-0.5">
+                        {item.type === 'PART' && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className={cn('size-8', item.offerUrl && 'text-accent dark:text-accent-bright')}
+                            aria-label={`Link da peça na loja online: ${item.description}`}
+                            title="Procurar no Mercado Livre e guardar o link"
+                            onClick={() => setAnuncio(item)}
+                          >
+                            <Link2 />
+                          </Button>
+                        )}
                         <Button variant="ghost" size="icon" className="size-8" aria-label={`Editar ${item.description}`} onClick={() => setEditing(item)}>
                           <Pencil />
                         </Button>
@@ -361,6 +382,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
         }}
       />
       {editing && <ItemEditDialog order={order} item={editing} onClose={() => setEditing(null)} />}
+      {anuncio && <ItemAnuncioDialog order={order} item={anuncio} onClose={() => setAnuncio(null)} />}
       <CheckInDialog order={order} open={checkingIn} onOpenChange={setCheckingIn} />
       <ConfirmDialog
         open={removing !== null}

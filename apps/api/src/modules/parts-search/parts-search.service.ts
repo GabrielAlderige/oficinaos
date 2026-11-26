@@ -3,6 +3,9 @@ import {
   custoTotalCents,
   diferencaParaAMaisBarata,
   ErrorCode,
+  LOJA_LABELS,
+  lojaDoLink,
+  nomeDaLojaDoLink,
   ordenarOfertas,
   parseCsv,
   parseCsvMoney,
@@ -19,6 +22,8 @@ import {
   type PriceListImportInput,
   type PriceListImportResult,
   type ProviderStatus,
+  type SaveWebOfferInput,
+  type WebOffer,
   type WorkOrder,
 } from '@oficinaos/shared';
 import { recordActivity } from '../../core/audit';
@@ -225,9 +230,84 @@ export class PartsSearchService {
         sourcing: emEstoque ? 'STOCK' : 'TO_ORDER',
         mechanicUserId: null,
         estimatedMinutes: null,
+        // anúncio de loja online: o link vai junto, para comprar (e, se a
+        // oficina quiser, para o cliente ver no orçamento)
+        offerUrl: oferta.offerUrl,
+        offerVisibleToCustomer: oferta.offerUrl !== null && input.offerVisibleToCustomer,
       },
       client,
+      // o custo é o desta oferta (peça + frete), não o médio do catálogo — só
+      // fora do estoque: o que está na prateleira custa o que custou
+      { unitCostCents: emEstoque ? null : custoTotalCents(oferta) },
     );
+  }
+
+  // --------------------- anúncio salvo de loja online ---------------------
+
+  /**
+   * O anúncio que a pessoa achou na loja e colou. O mesmo link de novo
+   * atualiza o preço (é o mesmo anúncio, outro dia); a loja sai do endereço,
+   * não do que a pessoa digitou.
+   */
+  async saveWebOffer(
+    auth: AuthContext,
+    input: SaveWebOfferInput,
+    client: ClientInfo,
+  ): Promise<{ offer: WebOffer; created: boolean }> {
+    return withTenant(this.deps.db, auth, async (tx) => {
+      if (input.vehicleId && !(await repo.findVehicle(tx, auth.organizationId, input.vehicleId))) {
+        throw notFound('Veículo não encontrado.');
+      }
+      const salvo = await repo.upsertWebOffer(tx, {
+        organizationId: auth.organizationId,
+        url: input.url,
+        store: lojaDoLink(input.url),
+        title: input.title,
+        brand: blankToNull(input.brand) ?? null,
+        code: blankToNull(input.code) ?? null,
+        priceCents: input.priceCents,
+        shippingCents: input.shippingCents,
+        leadTimeDays: input.leadTimeDays,
+        vehicleId: input.vehicleId,
+        savedBy: auth.userId,
+      });
+      await recordActivity(tx, {
+        organizationId: auth.organizationId,
+        actorUserId: auth.userId,
+        action: salvo.created ? 'parts_search.web_offer_saved' : 'parts_search.web_offer_updated',
+        entityType: 'part_web_offer',
+        entityId: salvo.id,
+        metadata: { loja: nomeDaLojaDoLink(input.url), titulo: input.title, precoCents: input.priceCents },
+        ...client,
+      });
+      const linha = await repo.findWebOffer(tx, auth.organizationId, salvo.id);
+      return { offer: toWebOfferDto(linha!), created: salvo.created };
+    });
+  }
+
+  async listWebOffers(auth: AuthContext, query: { q?: string; limit: number }): Promise<{ items: WebOffer[] }> {
+    return withTenant(this.deps.db, auth, async (tx) => {
+      const linhas = await repo.listWebOffers(tx, auth.organizationId, query);
+      return { items: linhas.map(toWebOfferDto) };
+    });
+  }
+
+  /** Anúncio que saiu do ar ou que não serve: some do comparador. A OS que já usou guarda o link dela. */
+  async deleteWebOffer(auth: AuthContext, id: string, client: ClientInfo): Promise<void> {
+    await withTenant(this.deps.db, auth, async (tx) => {
+      const linha = await repo.findWebOffer(tx, auth.organizationId, id);
+      if (!linha) throw notFound('Anúncio não encontrado.');
+      await repo.deleteWebOffer(tx, auth.organizationId, id);
+      await recordActivity(tx, {
+        organizationId: auth.organizationId,
+        actorUserId: auth.userId,
+        action: 'parts_search.web_offer_deleted',
+        entityType: 'part_web_offer',
+        entityId: id,
+        metadata: { loja: nomeDaLojaDoLink(linha.offer.url), titulo: linha.offer.title },
+        ...client,
+      });
+    });
   }
 
   // --------------------- lista de preço do fornecedor ---------------------
@@ -340,6 +420,29 @@ export class PartsSearchService {
       return resultado;
     });
   }
+}
+
+function toWebOfferDto(linha: NonNullable<Awaited<ReturnType<typeof repo.findWebOffer>>>): WebOffer {
+  const { offer } = linha;
+  return {
+    id: offer.id,
+    url: offer.url,
+    store: offer.store,
+    storeName: offer.store === 'outra' ? nomeDaLojaDoLink(offer.url) : LOJA_LABELS[offer.store],
+    title: offer.title,
+    brand: offer.brand,
+    code: offer.code,
+    priceCents: offer.priceCents,
+    shippingCents: offer.shippingCents,
+    totalCents: custoTotalCents(offer),
+    leadTimeDays: offer.leadTimeDays,
+    vehicleLabel:
+      linha.vehicleMake && linha.vehicleModel
+        ? `${linha.vehicleMake} ${linha.vehicleModel}${linha.vehiclePlate ? ` · ${linha.vehiclePlate}` : ''}`
+        : null,
+    savedAt: (offer.updatedAt ?? offer.createdAt).toISOString(),
+    savedByName: linha.savedByName,
+  };
 }
 
 /** A lista pronta para a tela: ordenada, com selos, margem aplicada e diferença. */
