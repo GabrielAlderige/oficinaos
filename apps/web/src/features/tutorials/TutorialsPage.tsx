@@ -159,10 +159,12 @@ function Aula({ aula, onAbrir }: { aula: TutorialLesson; onAbrir(): void }) {
           {aula.watched ? <Check className="size-4" /> : <PlayCircle className="size-4" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{aula.title}</span>
+          {/* o título quebra em vez de cortar (E53): "Conhecendo o Of…" não dizia qual aula era */}
+          <span className="line-clamp-2 block font-medium">{aula.title}</span>
           {aula.description && <span className="block truncate text-xs text-muted">{aula.description}</span>}
+          {duracao && <span className="block text-xs tabular-nums text-muted sm:hidden">{duracao}</span>}
         </span>
-        {duracao && <span className="shrink-0 text-xs tabular-nums text-muted">{duracao}</span>}
+        {duracao && <span className="hidden shrink-0 text-xs tabular-nums text-muted sm:block">{duracao}</span>}
       </button>
       <Button
         variant="ghost"

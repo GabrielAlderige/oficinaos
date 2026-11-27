@@ -62,7 +62,9 @@ test('a oficina importa a planilha e o cliente acompanha o carro pelo link', asy
     });
 
     await page.goto(`/ordens/${ordem.number}`);
-    await expect(page.getByRole('button', { name: 'Link de acompanhamento' })).toBeVisible();
+    await page.getByRole('button', { name: 'Mais ações da OS' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Link de acompanhamento' })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     const link = await api<{ publicUrl: string }>(`/work-orders/${ordem.id}/tracking-link`, {
       token: oficina.token,

@@ -15,14 +15,25 @@ import {
   type WorkOrderAction,
   type WorkOrderStatus,
 } from '@oficinaos/shared';
-import { Link2, MessageCircle, Smile, Star } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Ban, Link2, MessageCircle, MoreHorizontal, Smile, Star } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/button';
 import { Alert, Badge } from '../../components/ui/display';
 import { Field, fieldA11y } from '../../components/ui/field';
 import { Input } from '../../components/ui/input';
-import { ConfirmDialog, Dialog, DialogContent, DialogFooter, DialogHeader } from '../../components/ui/overlays';
+import {
+  ConfirmDialog,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/ui/overlays';
 import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/errors';
 import { useMe } from '../../lib/session';
@@ -47,7 +58,12 @@ export function PaymentBadge({ status }: { status: PaymentStatus }) {
  * shared, cruzada com as permissões do papel — a mesma tabela que a API usa
  * para barrar.
  */
-export function StatusActions({ order }: { order: WorkOrder }) {
+/**
+ * `extras` são itens do menu "Mais" vindos da tela (check-in, imprimir): o que
+ * se usa de vez em quando fica a um toque, mas não disputa com o próximo passo
+ * (E53). Antes eram seis botões soltos de pesos diferentes.
+ */
+export function StatusActions({ order, extras }: { order: WorkOrder; extras?: ReactNode }) {
   const me = useMe();
   const run = useRunAction(order.id);
   const vehicleReady = useVehicleReady(order.id);
@@ -60,7 +76,7 @@ export function StatusActions({ order }: { order: WorkOrder }) {
   const [confirmando, setConfirmando] = useState<'skip-quote' | 'complete' | null>(null);
   const actions = availableActions(order.status, (permission) => me.permissions.includes(permission));
 
-  if (!actions.length && order.status !== 'COMPLETED' && order.status !== 'DELIVERED') return null;
+  if (!actions.length && order.status !== 'COMPLETED' && order.status !== 'DELIVERED' && !extras) return null;
 
   async function fire(action: WorkOrderAction, reason?: string) {
     try {
@@ -152,34 +168,23 @@ ${publicUrl}`);
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {actions.map(({ action, label, requiresReason }) => (
-          <Button
-            key={action}
-            size="sm"
-            variant={action === 'cancel' ? 'ghost' : action === proxima?.action ? 'primary' : 'secondary'}
-            disabled={run.isPending}
-            onClick={() => {
-              if (requiresReason) return setCancelling(true);
-              if (action === 'deliver') return setDelivering(true);
-              if (action === 'skip-quote' || action === 'complete') return setConfirmando(action);
-              void fire(action);
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-        {/* o cliente pergunta "e o meu carro?" o dia inteiro: o link responde (E17) */}
-        {order.status !== 'CANCELED' && (
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={linkDeAcompanhamento.isPending}
-            onClick={() => void mandarAcompanhamento()}
-          >
-            <Link2 />
-            Link de acompanhamento
-          </Button>
-        )}
+        {actions
+          .filter(({ action }) => action !== 'cancel')
+          .map(({ action, label }) => (
+            <Button
+              key={action}
+              size="sm"
+              variant={action === proxima?.action ? 'primary' : 'secondary'}
+              disabled={run.isPending}
+              onClick={() => {
+                if (action === 'deliver') return setDelivering(true);
+                if (action === 'skip-quote' || action === 'complete') return setConfirmando(action);
+                void fire(action);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
         {order.status === 'COMPLETED' && (
           <Button size="sm" variant="secondary" loading={vehicleReady.isPending} onClick={() => void avisarPronto()}>
             <MessageCircle />
@@ -199,6 +204,33 @@ ${publicUrl}`);
             Pesquisa de satisfação
           </Button>
         )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="ghost" aria-label="Mais ações da OS">
+              <MoreHorizontal />
+              Mais
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {/* o cliente pergunta "e o meu carro?" o dia inteiro: o link responde (E17) */}
+            {order.status !== 'CANCELED' && (
+              <DropdownMenuItem onSelect={() => void mandarAcompanhamento()}>
+                <Link2 />
+                Link de acompanhamento
+              </DropdownMenuItem>
+            )}
+            {extras}
+            {actions.some(({ action }) => action === 'cancel') && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem destructive onSelect={() => setCancelling(true)}>
+                  <Ban />
+                  Cancelar OS
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {/* pular o orçamento libera execução sem aprovação escrita, e finalizar
           tira peça do estoque e cria conta a receber: nenhuma das duas pode

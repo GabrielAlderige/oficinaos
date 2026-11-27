@@ -17,6 +17,8 @@ import { PartsTabs } from './PartsTabs';
 import { formatQty, StockBadge } from './stock';
 
 const GRID = 'md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_7rem]';
+/** sem categoria cadastrada, a coluna era um traço em cada linha (E53) */
+const GRID_SEM_CATEGORIA = 'md:grid-cols-[minmax(0,3fr)_minmax(0,1.4fr)_7rem]';
 
 /** Números do estoque; os de alerta filtram a lista num clique. */
 function InventoryTiles({ onAttention, attention }: { onAttention(): void; attention: boolean }) {
@@ -80,6 +82,8 @@ export function PartsPage() {
   const parts = useParts({ q, categoryId, attention, page });
   const data = parts.data;
   const filtered = Boolean(q || categoryId || attention);
+  const semCategorias = categories.data !== undefined && categories.data.length === 0 && !categoryId;
+  const grade = semCategorias ? GRID_SEM_CATEGORIA : GRID;
 
   return (
     <>
@@ -106,6 +110,7 @@ export function PartsPage() {
       <Card>
         <div className="flex flex-col gap-2 border-b border-border p-3 sm:flex-row">
           <SearchInput value={search} onChange={setSearch} placeholder="Nome, código, marca ou carro" label="Buscar peças" className="flex-1" autoFocus />
+          {semCategorias ? null : (
           <div className="sm:w-52">
             <Select aria-label="Categoria" value={categoryId ?? ''} onChange={(e) => setParams(withParam(params, 'categoria', e.target.value))}>
               <option value="">Todas as categorias</option>
@@ -116,6 +121,7 @@ export function PartsPage() {
               ))}
             </Select>
           </div>
+          )}
           {canSeeStock && (
             <div className="sm:w-48">
               <Select aria-label="Situação do estoque" value={attention ? 'atencao' : ''} onChange={(e) => setParams(withParam(params, 'estoque', e.target.value))}>
@@ -155,23 +161,23 @@ export function PartsPage() {
           )
         ) : (
           <>
-            <div className={cn('hidden gap-4 border-b border-border px-5 py-2 text-xs font-medium text-muted md:grid', GRID)}>
+            <div className={cn('hidden gap-4 border-b border-border px-5 py-2 text-xs font-medium text-muted md:grid', grade)}>
               <span>Peça</span>
-              <span>Categoria</span>
+              {!semCategorias && <span>Categoria</span>}
               <span>Disponível</span>
               <span className="text-right">Preço</span>
             </div>
             <ul className={parts.isPlaceholderData ? 'divide-y divide-border opacity-60' : 'divide-y divide-border'}>
               {data.data.map((part) => (
                 <li key={part.id}>
-                  <Link to={`/pecas/${part.id}`} className={cn('grid gap-x-4 gap-y-1 px-5 py-3 hover:bg-surface-muted/60 md:items-center', GRID)}>
+                  <Link to={`/pecas/${part.id}`} className={cn('grid gap-x-4 gap-y-1 px-5 py-3 hover:bg-surface-muted/60 md:items-center', grade)}>
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{part.name}</span>
                       <span className="block truncate text-xs text-muted">
                         {[part.manufacturer, part.manufacturerCode, part.sku && `Cód. ${part.sku}`, part.location].filter(Boolean).join(' · ') || ' '}
                       </span>
                     </span>
-                    <span className="truncate text-sm text-muted">{part.categoryName ?? '–'}</span>
+                    {!semCategorias && <span className="truncate text-sm text-muted">{part.categoryName ?? '–'}</span>}
                     <span className="flex flex-wrap items-center gap-2">
                       {part.stockStatus !== 'NOT_TRACKED' && <span className="text-sm tabular">{formatQty(part.quantityAvailable, part.unit)}</span>}
                       {part.stockStatus !== 'OK' && <StockBadge status={part.stockStatus} />}

@@ -115,9 +115,10 @@ test('a oficina envia o orçamento, acompanha e registra a resposta', async ({ p
     await captura(page, 'painel-08-escuro');
   });
 
-  await test.step('no celular o orçamento está a um toque, e o carro vem antes dos itens', async () => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  await test.step('no celular o orçamento está a um toque, e o carro está no topo', async () => {
+    // no celular o tema mora no menu da conta (E53): volta ao claro ainda no computador
     await page.getByRole('button', { name: 'Usar tema claro', exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
     await captura(page, 'painel-09-celular');
 
     // desde a E30 o orçamento mora na aba do dinheiro: ele não compete mais por
@@ -126,10 +127,13 @@ test('a oficina envia o orçamento, acompanha e registra a resposta', async ({ p
     await abrirAbaDaOS(page, 'Serviço');
     // comparar TEXTO não serve: `order-first` é CSS e não mexe na ordem do DOM,
     // que é o que innerText percorre. Quem decide é a posição na tela.
+    // desde a E53 a placa, o carro e o cliente estão no topo da OS, e no celular
+    // os itens vêm antes do orçamento: lançar e depois mandar
+    await expect(page.locator('h1').locator('..')).toContainText('João Pereira');
     const mecanico = await page.getByRole('heading', { name: 'Quem está com o carro' }).boundingBox();
     const itens = await page.getByRole('heading', { name: 'Itens', exact: true }).boundingBox();
     expect(mecanico && itens).toBeTruthy();
-    expect(mecanico?.y, 'quem está com o carro é a pergunta do dia no celular').toBeLessThan(itens?.y ?? 0);
+    expect(itens?.y, 'os itens vêm primeiro no celular').toBeLessThan(mecanico?.y ?? 0);
 
     await expect(
       page.getByRole('heading', { name: /^Orçamento 1/ }),

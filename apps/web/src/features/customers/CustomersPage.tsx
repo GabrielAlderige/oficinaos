@@ -105,7 +105,7 @@ export function CustomersPage() {
                       )}
                       {customer.vehicleCount === 0 && <span className="text-xs text-muted">Nenhum</span>}
                     </span>
-                    <span className="text-xs text-muted md:text-right">{formatDate(customer.createdAt)}</span>
+                    <span className="hidden text-xs text-muted md:block md:text-right">{formatDate(customer.createdAt)}</span>
                   </Link>
                 </li>
               ))}

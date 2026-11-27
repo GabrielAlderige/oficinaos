@@ -104,7 +104,7 @@ function FinancePage({ direction }: { direction: FinancialDirection }) {
       />
       <FinanceTabs />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Resumo rotulo="Em aberto" valor={resumo?.openCents} carregando={consulta.isPending} />
         <Resumo
           rotulo="Vencidas"
@@ -246,12 +246,12 @@ function Resumo({ rotulo, valor, detalhe, alerta, carregando }: {
   carregando: boolean;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface px-4 py-3">
+    <div className="min-w-0 rounded-lg border border-border bg-surface px-3 py-2.5 sm:px-4 sm:py-3">
       <p className="text-sm text-muted">{rotulo}</p>
       {carregando ? (
         <Skeleton className="mt-1 h-7 w-24" />
       ) : (
-        <p className={cn('mt-1 text-xl font-semibold', alerta && 'text-danger')}>{formatBRL(valor ?? 0)}</p>
+        <p className={cn('mt-1 text-lg font-semibold sm:text-xl', alerta && 'text-danger')}>{formatBRL(valor ?? 0)}</p>
       )}
       {detalhe && <p className="mt-0.5 text-xs text-muted">{detalhe}</p>}
     </div>

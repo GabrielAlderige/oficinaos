@@ -139,10 +139,14 @@ test('tela de computador avisa no celular, e não bloqueia', async ({ page }) =>
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: /^Olá,/ })).toBeVisible();
 
+  // o financeiro abre direto no celular (E53): o dono confere quem deve de qualquer lugar
   await page.goto('/financeiro/receber');
+  await expect(page.getByRole('heading', { name: 'Contas a receber' })).toBeVisible();
+
+  await page.goto('/configuracoes/importar');
   await expect(page.getByRole('heading', { name: /fica melhor no computador/ })).toBeVisible();
   await captura(page, 'mecanico-05-aviso-desktop');
 
   await page.getByRole('button', { name: 'Abrir mesmo assim' }).click();
-  await expect(page.getByRole('heading', { name: 'Contas a receber' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /fica melhor no computador/ })).toHaveCount(0);
 });

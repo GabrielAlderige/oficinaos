@@ -63,14 +63,14 @@ export function LeadsPage() {
       />
 
       {dados && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
           <Tile rotulo="Em aberto no funil" valor={formatBRL(dados.openValueCents)} />
           <Tile
             rotulo="Conversão"
             valor={`${(dados.conversionBps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`}
             detalhe="dos contatos já decididos"
           />
-          <Tile rotulo="Perdidos" valor={String(perdidos?.count ?? 0)} detalhe={perdidos?.count ? 'veja o motivo no card' : undefined} />
+          <Tile rotulo="Perdidos" valor={String(perdidos?.count ?? 0)} detalhe={perdidos?.count ? 'motivos no fim da página' : undefined} />
         </div>
       )}
 
@@ -97,15 +97,17 @@ export function LeadsPage() {
         </Card>
       ) : (
         <>
-          <div className="grid gap-3 lg:grid-cols-5">
+          {/* colunas de largura fixa que rolam de lado (E53): cinco colunas
+              espremidas quebravam o título e o valor em duas linhas */}
+          <div className="grid gap-3 lg:auto-cols-[15rem] lg:grid-flow-col lg:overflow-x-auto lg:pb-2">
             {NO_QUADRO.map((stage) => {
               const etapa = dados.stages.find((linha) => linha.stage === stage)!;
               return (
                 <section key={stage} className="min-w-0">
-                  <header className="mb-2 flex items-baseline justify-between gap-2">
+                  <header className="mb-2">
                     <h2 className="text-sm font-medium">{LEAD_STAGE_LABELS[stage]}</h2>
-                    <span className="text-xs text-muted tabular">
-                      {etapa.count}
+                    <span className="block text-xs text-muted tabular">
+                      {etapa.count === 1 ? '1 contato' : `${etapa.count} contatos`}
                       {etapa.valueCents > 0 && ` · ${formatBRL(etapa.valueCents)}`}
                     </span>
                   </header>
@@ -152,10 +154,10 @@ export function LeadsPage() {
 
 function Tile({ rotulo, valor, detalhe }: { rotulo: string; valor: string; detalhe?: string }) {
   return (
-    <div className="rounded-lg border border-border bg-surface px-4 py-3">
-      <p className="text-sm text-muted">{rotulo}</p>
-      <p className="mt-1 text-xl font-semibold">{valor}</p>
-      {detalhe && <p className="mt-0.5 text-xs text-muted">{detalhe}</p>}
+    <div className="min-w-0 rounded-lg border border-border bg-surface px-3 py-2 sm:px-4 sm:py-3">
+      <p className="text-xs text-muted sm:text-sm">{rotulo}</p>
+      <p className="mt-1 truncate text-base font-semibold sm:text-xl">{valor}</p>
+      {detalhe && <p className="mt-0.5 hidden text-xs text-muted sm:block">{detalhe}</p>}
     </div>
   );
 }

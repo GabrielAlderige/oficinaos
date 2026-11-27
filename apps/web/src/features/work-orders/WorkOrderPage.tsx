@@ -17,7 +17,7 @@ import {
   type WorkOrder,
   type WorkOrderItem,
 } from '@oficinaos/shared';
-import { Car, ClipboardCheck, History, Link2, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
+import { Car, ClipboardCheck, History, Pencil, Plus, Printer, Store, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -27,7 +27,14 @@ import { Button } from '../../components/ui/button';
 import { Alert, Badge, Card, CardHeader, PageHeader, Skeleton } from '../../components/ui/display';
 import { Field, fieldA11y, Select } from '../../components/ui/field';
 import { AdornedInput, Input, Textarea } from '../../components/ui/input';
-import { ConfirmDialog, Dialog, DialogContent, DialogFooter, DialogHeader } from '../../components/ui/overlays';
+import {
+  ConfirmDialog,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DropdownMenuItem,
+} from '../../components/ui/overlays';
 import { Spinner } from '../../components/ui/spinner';
 import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/errors';
@@ -132,14 +139,27 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
             <PaymentBadge status={order.paymentStatus} />
           </span>
         }
-        description={`Aberta em ${formatDate(order.openedAt)}${order.advisor ? ` por ${order.advisor.name}` : ''}`}
-        actions={
-          <Button asChild variant="secondary">
-            <Link to={`/ordens/${order.number}/imprimir`} target="_blank" rel="noopener noreferrer">
-              <Printer />
-              Imprimir
-            </Link>
-          </Button>
+        description={
+          /* de quem é o carro vem antes de tudo (E53): era a pergunta que a OS
+             só respondia no fim da coluna da direita */
+          <span className="flex flex-col gap-1.5">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-foreground">
+              <PlateBadge plate={order.vehicle.plate} size="sm" />
+              <Link to={`/veiculos/${order.vehicle.id}`} className="font-medium hover:underline">
+                {order.vehicle.make} {order.vehicle.model}
+              </Link>
+              <span>
+                <span className="mr-2 text-muted" aria-hidden="true">·</span>
+                <Link to={`/clientes/${order.customer.id}`} className="hover:underline">
+                  {order.customer.name}
+                </Link>
+              </span>
+            </span>
+            <span>
+              Aberta em {formatDate(order.openedAt)}
+              {order.advisor ? ` por ${order.advisor.name}` : ''}
+            </span>
+          </span>
         }
       />
 
@@ -149,15 +169,36 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
           qual deles apertar (E33) */}
       <WorkOrderProgress order={order} />
 
-      {canWrite && (editable || order.status === 'DELIVERED') && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <StatusActions order={order} />
-          {editable && (
-            <Button size="sm" variant="secondary" onClick={() => setCheckingIn(true)}>
-              <ClipboardCheck />
-              Check-in
-            </Button>
-          )}
+      {canWrite && (editable || order.status === 'DELIVERED') ? (
+        <div className="mb-4">
+          <StatusActions
+            order={order}
+            extras={
+              <>
+                {editable && (
+                  <DropdownMenuItem onSelect={() => setCheckingIn(true)}>
+                    <ClipboardCheck />
+                    Check-in do veículo
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem asChild>
+                  <Link to={`/ordens/${order.number}/imprimir`} target="_blank" rel="noopener noreferrer">
+                    <Printer />
+                    Imprimir OS
+                  </Link>
+                </DropdownMenuItem>
+              </>
+            }
+          />
+        </div>
+      ) : (
+        <div className="mb-4">
+          <Button asChild size="sm" variant="secondary">
+            <Link to={`/ordens/${order.number}/imprimir`} target="_blank" rel="noopener noreferrer">
+              <Printer />
+              Imprimir
+            </Link>
+          </Button>
         </div>
       )}
 
@@ -193,7 +234,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
           <Card>
             <CardHeader
               title="Itens"
-              description="Serviços e peças desta OS. O total é recalculado pela API a cada mudança."
+              description="O que vai ser feito no carro. O orçamento do cliente sai daqui."
               action={
                 canWrite &&
                 editable && (
@@ -219,7 +260,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                       // editável, a coluna do meio carrega DOIS campos e o "×":
                       // com 7rem eles espremem até o número sumir
                       canWrite && editable
-                        ? 'sm:grid-cols-[minmax(0,1fr)_12rem_6rem_6.75rem]'
+                        ? 'sm:grid-cols-[minmax(0,1fr)_12rem_6rem_4.5rem]'
                         : 'sm:grid-cols-[minmax(0,1fr)_7rem_7rem_4.5rem]',
                     )}
                   >
@@ -249,10 +290,24 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                           ))}
                       </span>
                       {/* peça de loja online: de onde vai sair e se o cliente vê o link */}
-                      {item.type === 'PART' && item.offerUrl && (
-                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <LinkDoAnuncio url={item.offerUrl} />
-                          {item.offerVisibleToCustomer && <span className="text-xs text-muted">· o cliente vê no orçamento</span>}
+                      {/* à vista e com nome (E53): o ícone sozinho no canto ninguém achava */}
+                      {item.type === 'PART' && (item.offerUrl || (canWrite && editable)) && (
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          {item.offerUrl && <LinkDoAnuncio url={item.offerUrl} />}
+                          {item.offerUrl && item.offerVisibleToCustomer && (
+                            <span className="text-xs text-muted">· o cliente vê no orçamento</span>
+                          )}
+                          {canWrite && editable && (
+                            <button
+                              type="button"
+                              onClick={() => setAnuncio(item)}
+                              aria-label={`${item.offerUrl ? 'Trocar o link' : 'Achar na loja online'}: ${item.description}`}
+                              className="inline-flex items-center gap-1 rounded text-xs font-medium text-accent hover:underline dark:text-accent-bright"
+                            >
+                              {!item.offerUrl && <Store className="size-3.5" aria-hidden="true" />}
+                              {item.offerUrl ? 'trocar' : 'Achar na loja online'}
+                            </button>
+                          )}
                         </span>
                       )}
                       {/* cronômetro do serviço (E15): quem executa aperta aqui */}
@@ -268,18 +323,6 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                     <span className="text-sm font-medium tabular sm:text-right">{formatBRL(item.totalCents)}</span>
                     {canWrite && editable && (
                       <span className="flex justify-end gap-0.5">
-                        {item.type === 'PART' && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className={cn('size-8', item.offerUrl && 'text-accent dark:text-accent-bright')}
-                            aria-label={`Link da peça na loja online: ${item.description}`}
-                            title="Procurar no Mercado Livre e guardar o link"
-                            onClick={() => setAnuncio(item)}
-                          >
-                            <Link2 />
-                          </Button>
-                        )}
                         <Button variant="ghost" size="icon" className="size-8" aria-label={`Editar ${item.description}`} onClick={() => setEditing(item)}>
                           <Pencil />
                         </Button>
@@ -302,10 +345,10 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
           <DetailsCard order={order} canWrite={canWrite && editable} />
         </div>
 
-        {/* No celular esta coluna vem primeiro: quem está com o carro e o
-            orçamento são as perguntas do dia, e não podem ficar embaixo de
-            itens e relato. No computador ela volta para o lado. */}
-        <div className={cn('order-first space-y-6 lg:order-none', aba === 'historico' && 'hidden')}>
+        {/* No celular esta coluna vem DEPOIS dos itens (E53): o fluxo é lançar
+            o que vai ser feito e depois mandar o orçamento. O carro e o
+            cliente subiram para o topo da OS, então não precisam vir antes. */}
+        <div className={cn('space-y-6', aba === 'historico' && 'hidden')}>
           {/* Orçar NÃO é dinheiro: é o meio do fluxo do serviço — lançar itens,
               mandar o orçamento, executar. Ele morou uma versão na aba do
               dinheiro e sumiu da vista de quem abria a OS para orçar (D67). */}
@@ -729,7 +772,8 @@ function DetailsCard({ order, canWrite }: { order: WorkOrder; canWrite: boolean 
   return (
     <Card>
       <CardHeader title="Relato e diagnóstico" />
-      <div className="grid gap-4 px-5 py-4">
+      {/* duas colunas (E53): quatro caixas empilhadas eram a metade da OS */}
+      <div className="grid gap-4 px-5 py-4 sm:grid-cols-2">
         <Field label="Relato do cliente" htmlFor="wo-complaint">
           <Textarea id="wo-complaint" rows={2} disabled={!canWrite} value={complaint} onChange={(event) => setComplaint(event.target.value)} />
         </Field>

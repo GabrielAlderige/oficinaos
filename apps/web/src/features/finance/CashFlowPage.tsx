@@ -58,7 +58,7 @@ export function CashFlowPage() {
       />
       <FinanceTabs />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Tile rotulo="Entrou" valor={dados?.inCents} tom="success" carregando={fluxo.isPending} />
         <Tile rotulo="Saiu" valor={dados?.outCents} tom="danger" carregando={fluxo.isPending} />
         <Tile rotulo="Saldo do período" valor={dados?.netCents} destaque carregando={fluxo.isPending} />
@@ -258,7 +258,7 @@ function Tile({ rotulo, valor, detalhe, tom, destaque, carregando }: {
   carregando: boolean;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface px-4 py-3">
+    <div className="min-w-0 rounded-lg border border-border bg-surface px-3 py-2.5 sm:px-4 sm:py-3">
       <p className="flex items-center gap-1.5 text-sm text-muted">
         {tom === 'success' && <ArrowUpRight className="size-4 text-success" aria-hidden="true" />}
         {tom === 'danger' && <ArrowDownRight className="size-4 text-danger" aria-hidden="true" />}
@@ -269,7 +269,7 @@ function Tile({ rotulo, valor, detalhe, tom, destaque, carregando }: {
       ) : (
         <p
           className={cn(
-            'mt-1 text-xl font-semibold',
+            'mt-1 text-lg font-semibold sm:text-xl',
             destaque && (valor ?? 0) < 0 && 'text-danger',
             destaque && (valor ?? 0) > 0 && 'text-success',
           )}

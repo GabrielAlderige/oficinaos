@@ -84,8 +84,7 @@ test('a OS diz em que etapa está, qual é o próximo botão, e cobra no Pix', a
   await test.step('o próximo passo é o único botão cheio', async () => {
     const principal = page.getByRole('button', { name: 'Iniciar execução', exact: true });
     await expect(principal).toHaveClass(/bg-accent/);
-    await expect(page.getByRole('button', { name: 'Cancelar OS', exact: true }), 'cancelar nunca é destaque')
-      .not.toHaveClass(/bg-accent/);
+    await expect(page.getByRole('button', { name: 'Cancelar OS', exact: true }), 'cancelar fica no menu "Mais"').toHaveCount(0);
     await principal.click();
   });
 

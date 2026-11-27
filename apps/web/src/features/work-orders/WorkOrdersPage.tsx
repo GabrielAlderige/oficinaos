@@ -8,7 +8,7 @@ import {
   type WorkOrderDateField,
   type WorkOrderStatus,
 } from '@oficinaos/shared';
-import { ClipboardList, Columns3, List, Plus, Tv } from 'lucide-react';
+import { ClipboardList, Columns3, List, Plus, SlidersHorizontal, Tv } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PeriodPicker, usePeriodoOpcionalNaUrl } from '../../components/PeriodPicker';
@@ -34,8 +34,20 @@ const GRID = 'md:grid-cols-[4.5rem_minmax(0,1.6fr)_minmax(0,1.4fr)_minmax(0,1fr)
  * Atalhos do quadro: as situações que a oficina olha o dia inteiro, e as
  * entregues no fim, que é onde se procura o carro que já foi embora.
  */
-const QUICK: (WorkOrderStatus | 'active')[] = ['active', 'AWAITING_APPROVAL', 'IN_PROGRESS', 'WAITING_PARTS', 'COMPLETED', 'DELIVERED'];
-const QUICK_LABELS: Partial<Record<WorkOrderStatus | 'active', string>> = { active: 'Na oficina', DELIVERED: 'Entregues' };
+const QUICK: (WorkOrderStatus | 'active' | 'all')[] = [
+  'active',
+  'AWAITING_APPROVAL',
+  'IN_PROGRESS',
+  'WAITING_PARTS',
+  'COMPLETED',
+  'DELIVERED',
+  'all',
+];
+const QUICK_LABELS: Partial<Record<WorkOrderStatus | 'active' | 'all', string>> = {
+  active: 'Na oficina',
+  DELIVERED: 'Entregues',
+  all: 'Todas',
+};
 
 function isStatus(value: string | null): value is WorkOrderStatus | 'active' | 'all' {
   return value === 'active' || value === 'all' || (WORK_ORDER_STATUSES as readonly string[]).includes(value ?? '');
@@ -154,16 +166,25 @@ function ListaDeOrdens({ onVista }: { onVista(patio: boolean): void }) {
     dateBy,
   });
   const filtrando = Boolean(q || periodo || mecanico || status !== 'active');
+  // no celular, período/mecânico/outras situações ficam atrás de "Filtros" (E53):
+  // antes a primeira OS só aparecia depois de meia tela de filtro
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const filtrosExtras = Boolean(periodo || mecanico || (status !== 'all' && !QUICK.includes(status)));
   const board = useWorkOrderBoard();
   const data = orders.data;
-  const countOf = (value: WorkOrderStatus | 'active') =>
-    value === 'active' ? board.data?.activeTotal : board.data?.counts.find((c) => c.status === value)?.count;
+  const countOf = (value: WorkOrderStatus | 'active' | 'all') =>
+    value === 'all'
+      ? undefined
+      : value === 'active'
+        ? board.data?.activeTotal
+        : board.data?.counts.find((c) => c.status === value)?.count;
 
   return (
     <>
       <CabecalhoDasOrdens patio={false} onVista={onVista} />
 
-      <div className="mb-4 flex flex-wrap gap-2">
+      {/* no celular, uma fileira só que rola de lado */}
+      <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
         {QUICK.map((value) => {
           const count = countOf(value);
           const active = status === value;
@@ -174,7 +195,7 @@ function ListaDeOrdens({ onVista }: { onVista(patio: boolean): void }) {
               aria-pressed={active}
               onClick={() => trocarStatus(value)}
               className={cn(
-                'rounded-full border px-3 py-1.5 text-sm transition-colors',
+                'shrink-0 rounded-full border px-3 py-1.5 text-sm whitespace-nowrap transition-colors',
                 active
                   ? 'border-accent bg-accent-soft font-medium text-accent dark:border-accent-bright dark:text-accent-bright'
                   : 'border-border text-muted hover:bg-surface-muted hover:text-foreground',
@@ -197,24 +218,23 @@ function ListaDeOrdens({ onVista }: { onVista(patio: boolean): void }) {
             className="flex-1"
             autoFocus
           />
-          <div className="sm:w-56">
-            <Select
-              aria-label="Situação"
-              value={status}
-              onChange={(event) => trocarStatus(event.target.value)}
-            >
-              <option value="active">Na oficina</option>
-              <option value="all">Todas</option>
-              {WORK_ORDER_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {WORK_ORDER_STATUS_LABELS[value]}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <Button
+            variant="secondary"
+            className="sm:hidden"
+            aria-expanded={filtrosAbertos || filtrosExtras}
+            onClick={() => setFiltrosAbertos(!filtrosAbertos)}
+          >
+            <SlidersHorizontal />
+            {filtrosExtras ? 'Filtros ativos' : 'Filtros'}
+          </Button>
         </div>
 
-        <div className="flex flex-col gap-2 border-b border-border p-3 lg:flex-row lg:items-start lg:justify-between">
+        <div
+          className={cn(
+            'flex-col gap-2 border-b border-border p-3 sm:flex lg:flex-row lg:items-start lg:justify-between',
+            filtrosAbertos || filtrosExtras ? 'flex' : 'hidden',
+          )}
+        >
           <PeriodPicker
             idPrefix="os"
             valor={periodo}
@@ -223,6 +243,18 @@ function ListaDeOrdens({ onVista }: { onVista(patio: boolean): void }) {
             rotuloLimpar="Tudo"
           />
           <div className="flex flex-wrap gap-2 lg:shrink-0 lg:flex-nowrap">
+            {/* as situações que não têm botão em cima (aberta, cancelada...) */}
+            <div className="min-w-40 flex-1 lg:w-44 lg:flex-none">
+              <Select aria-label="Situação" value={status} onChange={(event) => trocarStatus(event.target.value)}>
+                <option value="active">Na oficina</option>
+                <option value="all">Todas</option>
+                {WORK_ORDER_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {WORK_ORDER_STATUS_LABELS[value]}
+                  </option>
+                ))}
+              </Select>
+            </div>
             {periodo && (
               <div className="min-w-36 flex-1 lg:w-40 lg:flex-none">
                 <Select

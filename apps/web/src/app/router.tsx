@@ -256,11 +256,11 @@ export const router = createBrowserRouter([
               {
                 path: 'notas',
                 lazy: page(() => import('../features/invoices/InvoicesPage'), 'InvoicesPage'),
-                handle: { crumb: 'Notas fiscais', desktop: 'A nota fiscal' },
+                handle: { crumb: 'Notas fiscais' },
               },
               {
                 path: 'financeiro',
-                handle: { crumb: 'Financeiro', desktop: 'O financeiro' },
+                handle: { crumb: 'Financeiro' },
                 children: [
                   { index: true, element: <Navigate to="receber" replace /> },
                   {
@@ -276,7 +276,7 @@ export const router = createBrowserRouter([
                   {
                     path: 'resultado',
                     lazy: page(() => import('../features/finance/DrePage'), 'DrePage'),
-                    handle: { crumb: 'Resultado (DRE)' },
+                    handle: { crumb: 'Lucro do mês' },
                   },
                   {
                     path: 'analises',

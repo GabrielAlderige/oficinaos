@@ -10,7 +10,7 @@ export function FinanceTabs() {
   const abas = [
     { to: '/financeiro/receber', label: 'A receber' },
     { to: '/financeiro/caixa', label: 'Fluxo de caixa' },
-    { to: '/financeiro/resultado', label: 'Resultado (DRE)' },
+    { to: '/financeiro/resultado', label: 'Lucro do mês' },
     { to: '/financeiro/analises', label: 'Análises' },
     { to: '/financeiro/comissoes', label: 'Comissões' },
   ];

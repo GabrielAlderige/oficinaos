@@ -18,7 +18,9 @@ test('cancelar uma OS atualiza o painel na volta', async ({ page }) => {
   await page.getByText('Orçamentos aguardando resposta').waitFor();
   await page.getByRole('link', { name: /OS \d+ · Volkswagen Gol/ }).first().click();
   await expect(page).toHaveURL(/\/ordens\/\d+$/);
-  await page.getByRole('button', { name: 'Cancelar OS', exact: true }).click();
+  // cancelar mora no menu "Mais" (E53): não disputa com o próximo passo
+  await page.getByRole('button', { name: 'Mais ações da OS' }).click();
+  await page.getByRole('menuitem', { name: 'Cancelar OS' }).click();
   const dialogo = page.getByRole('dialog');
   await dialogo.getByLabel('Motivo do cancelamento').fill('Cliente desistiu do serviço');
   await dialogo.getByRole('button', { name: 'Cancelar OS', exact: true }).click();

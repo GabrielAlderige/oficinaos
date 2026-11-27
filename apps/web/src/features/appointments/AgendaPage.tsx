@@ -23,6 +23,7 @@ import { Button } from '../../components/ui/button';
 import { Alert, Card, PageHeader, Skeleton } from '../../components/ui/display';
 import { Select } from '../../components/ui/field';
 import { cn } from '../../lib/cn';
+import { useMediaQuery } from '../../lib/use-media-query';
 import { errorMessage } from '../../lib/errors';
 import { useCan, useMe } from '../../lib/session';
 import { useMembers, useOrganization } from '../settings/api';
@@ -65,7 +66,9 @@ export function AgendaPage() {
   const remarcar = useRescheduleAppointment();
 
   const hoje = dayKey(new Date(), timezone);
-  const visao = ehVisao(params.get('visao')) ? params.get('visao')! : 'semana';
+  // no celular a semana mostra dois dias e meio e rola de lado: abre no dia (E53)
+  const celular = useMediaQuery('(max-width: 639px)');
+  const visao = ehVisao(params.get('visao')) ? params.get('visao')! : celular ? 'dia' : 'semana';
   const ancora = /^\d{4}-\d{2}-\d{2}$/.test(params.get('dia') ?? '') ? params.get('dia')! : hoje;
   const mecanicoFiltro = params.get('mecanico') ?? '';
 
@@ -166,7 +169,12 @@ export function AgendaPage() {
     <>
       <PageHeader
         title="Agenda"
-        description="Dia, semana e mês. Arraste um compromisso para remarcar — ou aperte espaço nele e use as setas."
+        description={
+          <>
+            Arraste um compromisso para remarcar.
+            <span className="sr-only"> Pelo teclado: aperte espaço nele e use as setas.</span>
+          </>
+        }
         actions={
           podeEditar && (
             <Button onClick={() => setRascunho({ startsAt: null })}>

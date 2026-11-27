@@ -133,11 +133,19 @@ function ListaDeConversas({
           <Alert variant="danger">{errorMessage(lista.error)}</Alert>
         </div>
       ) : !conversas.length ? (
-        <p className="px-6 py-10 text-center text-sm text-muted">
-          {busca
-            ? 'Nenhum cliente com esse nome.'
-            : 'Nenhuma conversa ainda. Abra um cliente e mande a primeira mensagem.'}
-        </p>
+        <div className="px-6 py-10 text-center text-sm text-muted">
+          {busca ? (
+            'Nenhum cliente com esse nome.'
+          ) : (
+            <>
+              <p>Nenhuma conversa ainda. Abra um cliente e mande a primeira mensagem.</p>
+              {/* um caminho para a frente (E53): a tela vazia só explicava */}
+              <Button asChild size="sm" variant="secondary" className="mt-3">
+                <Link to="/clientes">Escolher um cliente</Link>
+              </Button>
+            </>
+          )}
+        </div>
       ) : (
         <ul className="min-h-0 flex-1 overflow-y-auto" aria-label="Conversas">
           {conversas.map((conversa) => (

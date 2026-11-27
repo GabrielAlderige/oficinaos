@@ -31,7 +31,7 @@ test('o link da peça do Mercado Livre na OS e no comparador', async ({ page }) 
 
   await test.step('o botão do item abre as lojas já buscando a peça e o carro', async () => {
     await page.goto(`/ordens/${ordem.number}`);
-    await page.getByRole('button', { name: 'Link da peça na loja online: Pastilha de freio dianteira' }).click();
+    await page.getByRole('button', { name: 'Achar na loja online: Pastilha de freio dianteira' }).click();
     await expect(page.getByRole('heading', { name: 'Link da peça na loja online' })).toBeVisible();
 
     const ml = page.getByRole('link', { name: /no Mercado Livre \(abre em outra aba\)/ });
@@ -112,6 +112,6 @@ test('a OS sem link continua igual', async ({ page }) => {
   await page.goto(`/ordens/${ordem.number}`);
   await expect(page.getByRole('link', { name: /Anúncio no/ })).toHaveCount(0);
   // serviço não tem botão de link: só peça
-  await expect(page.getByRole('button', { name: /Link da peça na loja online: Troca de pastilhas/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Link da peça na loja online: Pastilha de freio/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Achar na loja online: Troca de pastilhas/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Achar na loja online: Pastilha de freio/ })).toBeVisible();
 });

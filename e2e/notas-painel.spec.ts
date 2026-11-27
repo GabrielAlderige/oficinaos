@@ -112,7 +112,8 @@ test('a oficina completa os dados fiscais, emite a nota do serviço e cancela a 
   });
 
   await test.step('a lista de notas mostra o ISS e deixa cancelar com motivo', async () => {
-    await page.getByRole('link', { name: 'Notas fiscais' }).first().click();
+    // Notas fiscais está em "Mais ferramentas" no menu (E53)
+    await page.goto('/notas');
     await expect(page.getByRole('heading', { name: 'Notas fiscais' })).toBeVisible();
     await expect(page.getByRole('cell', { name: `OS nº ${ordem.number}` })).toBeVisible();
     const lista = await textoDe(page.locator('main'));

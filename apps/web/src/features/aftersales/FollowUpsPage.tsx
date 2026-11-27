@@ -70,7 +70,7 @@ function FilaDeContatos() {
       <AbasDoPosVenda />
 
       {dados && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
           <Tile rotulo="Vencem hoje" valor={dados.counts.today} />
           {/* atrasado continua na fila de hoje: é o contato que a oficina deixou passar */}
           <Tile rotulo="Atrasados" valor={dados.counts.late} alerta />
@@ -136,9 +136,9 @@ function FilaDeContatos() {
 
 function Tile({ rotulo, valor, alerta }: { rotulo: string; valor: number; alerta?: boolean }) {
   return (
-    <div className="rounded-lg border border-border bg-surface px-4 py-3">
-      <p className="text-sm text-muted">{rotulo}</p>
-      <p className={cn('mt-1 text-2xl font-semibold', alerta && valor > 0 && 'text-danger')}>{valor}</p>
+    <div className="min-w-0 rounded-lg border border-border bg-surface px-3 py-2 sm:px-4 sm:py-3">
+      <p className="text-xs text-muted sm:text-sm">{rotulo}</p>
+      <p className={cn('mt-1 text-xl font-semibold sm:text-2xl', alerta && valor > 0 && 'text-danger')}>{valor}</p>
     </div>
   );
 }

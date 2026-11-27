@@ -51,8 +51,8 @@ export function DrePage() {
   return (
     <>
       <PageHeader
-        title="Resultado (DRE)"
-        description="Da receita ao lucro líquido, por competência, com os impostos do seu regime."
+        title="Lucro do mês"
+        description="Quanto entrou, quanto saiu e quanto sobrou (o DRE do contador), com os impostos do seu regime."
         actions={
           <>
             <PeriodPicker idPrefix="dre" valor={periodo} onChange={trocarPeriodo} />
@@ -189,13 +189,13 @@ function Resumo({ dados }: { dados: Dre }) {
     { rotulo: 'Lucro líquido', valor: liquido?.amountCents ?? 0, detalhe: `margem de ${pct(liquido?.shareBps ?? 0)}`, destaque: true },
   ];
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
       {tiles.map((t) => (
-        <div key={t.rotulo} className="rounded-lg border border-border bg-surface px-4 py-3">
+        <div key={t.rotulo} className="min-w-0 rounded-lg border border-border bg-surface px-3 py-2.5 sm:px-4 sm:py-3">
           <p className="text-sm text-muted">{t.rotulo}</p>
           <p
             className={cn(
-              'mt-1 text-xl font-semibold tabular',
+              'mt-1 text-lg font-semibold sm:text-xl tabular',
               t.destaque && t.valor < 0 && 'text-danger',
               t.destaque && t.valor > 0 && 'text-success',
             )}

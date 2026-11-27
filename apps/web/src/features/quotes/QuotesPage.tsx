@@ -10,7 +10,6 @@ import { Eye, FileText } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { PlateBadge } from '../../components/plate-badge';
 import { Alert, Badge, Card, PageHeader, Skeleton } from '../../components/ui/display';
-import { Select } from '../../components/ui/field';
 import { EmptyState, Pagination } from '../../components/ui/list-parts';
 import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/errors';
@@ -21,7 +20,7 @@ import { useQuotes, type QuoteListParams } from './api';
 const GRID = 'md:grid-cols-[5rem_minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(0,1fr)_8rem]';
 
 /** O que a oficina persegue: quem ainda não respondeu, e o que já foi decidido. */
-const QUICK: (QuoteStatus | 'open')[] = ['open', 'APPROVED', 'PARTIALLY_APPROVED', 'REJECTED', 'EXPIRED'];
+const QUICK: (QuoteStatus | 'open' | 'all')[] = ['open', 'APPROVED', 'PARTIALLY_APPROVED', 'REJECTED', 'EXPIRED', 'all'];
 
 function isStatus(value: string | null): value is QuoteStatus | 'open' | 'all' {
   return value === 'open' || value === 'all' || (QUOTE_STATUSES as readonly string[]).includes(value ?? '');
@@ -43,7 +42,8 @@ export function QuotesPage() {
         description="Quem recebeu o link, quem abriu e quem ainda não respondeu."
       />
 
-      <div className="mb-4 flex flex-wrap gap-2">
+      {/* um filtro só (E53): os botões e uma caixa "Situação" repetiam a mesma coisa */}
+      <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
         {QUICK.map((value) => {
           const active = status === value;
           return (
@@ -53,35 +53,19 @@ export function QuotesPage() {
               aria-pressed={active}
               onClick={() => setParams(withParam(params, 'status', value === 'open' ? null : value))}
               className={cn(
-                'rounded-full border px-3 py-1.5 text-sm transition-colors',
+                'shrink-0 rounded-full border px-3 py-1.5 text-sm whitespace-nowrap transition-colors',
                 active
                   ? 'border-accent bg-accent-soft font-medium text-accent dark:border-accent-bright dark:text-accent-bright'
                   : 'border-border text-muted hover:bg-surface-muted hover:text-foreground',
               )}
             >
-              {value === 'open' ? 'Aguardando resposta' : QUOTE_STATUS_LABELS[value]}
+              {value === 'open' ? 'Sem resposta' : value === 'all' ? 'Todos' : QUOTE_STATUS_LABELS[value]}
             </button>
           );
         })}
       </div>
 
       <Card>
-        <div className="border-b border-border p-3 sm:w-64">
-          <Select
-            aria-label="Situação"
-            value={status}
-            onChange={(event) => setParams(withParam(params, 'status', event.target.value === 'open' ? null : event.target.value))}
-          >
-            <option value="open">Aguardando resposta</option>
-            <option value="all">Todos</option>
-            {QUOTE_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {QUOTE_STATUS_LABELS[value]}
-              </option>
-            ))}
-          </Select>
-        </div>
-
         {quotes.isPending ? (
           <div className="space-y-3 p-5">
             {Array.from({ length: 5 }, (_, i) => (

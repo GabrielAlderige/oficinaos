@@ -26,7 +26,8 @@ import { useCrumbLabels } from './crumbs';
 export function ThemeToggle() {
   const { theme, toggle } = useTheme();
   return (
-    <Button variant="ghost" size="icon" onClick={toggle} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}>
+    // no celular ele mora no menu da conta: a barra de cima é do nome da tela (E53)
+    <Button variant="ghost" size="icon" className="hidden sm:inline-flex" onClick={toggle} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}>
       {theme === 'dark' ? <Sun /> : <Moon />}
     </Button>
   );
@@ -45,8 +46,9 @@ export function Breadcrumbs() {
     <nav aria-label="Trilha de navegação" className="min-w-0">
       <ol className="flex items-center gap-1.5 text-sm">
         {crumbs.map((crumb, i) => (
-          <li key={crumb.path} className="flex min-w-0 items-center gap-1.5">
-            {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden="true" />}
+          // no celular só o nome da tela atual: a trilha inteira cortava os dois
+          <li key={crumb.path} className={cn('min-w-0 items-center gap-1.5', i === crumbs.length - 1 ? 'flex' : 'hidden sm:flex')}>
+            {i > 0 && <ChevronRight className="hidden size-3.5 shrink-0 text-muted sm:block" aria-hidden="true" />}
             {i === crumbs.length - 1 ? (
               <span aria-current="page" className="truncate font-medium">
                 {crumb.label}
@@ -139,6 +141,7 @@ export function UserMenu() {
   const me = useMe();
   const { signOut } = useSession();
   const navigate = useNavigate();
+  const { theme, toggle } = useTheme();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -155,6 +158,10 @@ export function UserMenu() {
         <DropdownMenuItem onSelect={() => navigate('/configuracoes/sessoes')}>
           <ShieldCheck />
           Sessões e segurança
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={toggle} className="sm:hidden">
+          {theme === 'dark' ? <Sun /> : <Moon />}
+          {theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {/* o guard da rota leva para /entrar quando a sessão some */}

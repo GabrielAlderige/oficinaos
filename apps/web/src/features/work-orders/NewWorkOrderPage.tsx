@@ -88,7 +88,7 @@ export function NewWorkOrderPage() {
 
   return (
     <>
-      <PageHeader title="Nova ordem de serviço" description="Comece pela placa ou pelo nome do cliente." />
+      <PageHeader title="Nova ordem de serviço" description="Procure o cliente pela placa, nome ou telefone. Se for a primeira vez dele, cadastre logo abaixo." />
 
       <Card>
         <Step number={1} title="Cliente" done={Boolean(customer)}>
