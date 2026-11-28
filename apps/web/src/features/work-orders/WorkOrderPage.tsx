@@ -140,7 +140,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-2">
-            OS {order.number}
+            <span className="tabular">OS {order.number}</span>
             <StatusBadge status={order.status} />
             <PaymentBadge status={order.paymentStatus} />
           </span>
@@ -257,7 +257,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
               </p>
             )}
             {mudaramDepois.length > 0 && (
-              <div role="alert" className="mx-5 mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+              <div role="alert" className="faixa-zebrada mx-5 mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 pt-3 pb-2 text-sm">
                 <p className="font-medium">Mudou depois que o cliente aprovou</p>
                 <p className="text-muted">
                   {mudaramDepois.length === 1 ? 'Este item foi aprovado' : 'Estes itens foram aprovados'} por{' '}
@@ -613,7 +613,7 @@ function TotalsFooter({ order, canDiscount }: { order: WorkOrder; canDiscount: b
   }
 
   const line = (label: string, cents: number, strong = false) => (
-    <div className={cn('flex justify-between gap-4 text-sm', strong && 'text-base font-semibold')}>
+    <div className={cn('flex justify-between gap-4 text-sm', strong && 'font-display text-2xl font-semibold')}>
       <span className={strong ? '' : 'text-muted'}>{label}</span>
       <span className="tabular">{formatBRL(cents)}</span>
     </div>

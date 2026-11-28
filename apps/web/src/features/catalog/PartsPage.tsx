@@ -39,7 +39,7 @@ function InventoryTiles({ onAttention, attention }: { onAttention(): void; atten
         const body = (
           <>
             <span className="block text-xs text-muted">{tile.label}</span>
-            <span className={cn('mt-1 block text-xl font-semibold tracking-tight tabular', tile.tone)}>{tile.value}</span>
+            <span className={cn('mt-1 block font-display text-[1.75rem] font-semibold tabular', tile.tone)}>{tile.value}</span>
           </>
         );
         return tile.alert ? (

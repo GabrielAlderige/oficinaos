@@ -5,18 +5,20 @@
 
 /*
  * Tokens do OficinaOS (docs/ARCHITECTURE.md §13.2).
- * Base grafite levemente quente; acento laranja de sinalização usado com parcimônia.
+ * Visual "oficina" (E56): base cinza-aço de piso de concreto, menu como painel
+ * perfurado de ferramentas, Barlow (desenhada a partir de placas e sinalização
+ * de estrada) e o laranja de sinalização usado com parcimônia.
  * --accent é o laranja de PREENCHIMENTO (texto branco em cima: contraste 4,8:1, AA).
  * --accent-bright é o laranja da marca (foco, detalhes), nunca fundo de texto branco.
  * Status usam cores semânticas próprias, nunca o acento.
  */
 :root {
-  --background: #f6f6f4;
+  --background: #eef0f2;
   --surface: #ffffff;
-  --surface-muted: #efefec;
-  --border: #e2e2de;
-  --foreground: #1c1c1a;
-  --muted: #66665f;
+  --surface-muted: #e9ecef;
+  --border: #dadfe4;
+  --foreground: #171a1d;
+  --muted: #59616a;
 
   --accent: #c2410c;
   --accent-hover: #9a3412;
@@ -38,12 +40,12 @@
 }
 
 .dark {
-  --background: #121211;
-  --surface: #1a1a18;
-  --surface-muted: #232320;
-  --border: #2e2e2a;
-  --foreground: #ededea;
-  --muted: #9d9d95;
+  --background: #101214;
+  --surface: #171a1d;
+  --surface-muted: #20242a;
+  --border: #2b3036;
+  --foreground: #eceef0;
+  --muted: #9aa3ac;
 
   /* no escuro o botão é laranja vivo com texto escuro (contraste 5,6:1) */
   --accent: #f26b1d;
@@ -87,7 +89,9 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
 
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Barlow', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* títulos e números grandes: condensada, como mostrador de painel e placa */
+  --font-display: 'Barlow Condensed', 'Barlow', ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Consolas, monospace;
 }
 
@@ -97,7 +101,8 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-feature-settings: 'cv11';
+    /* a Barlow é um pouco mais leve que a Inter no mesmo tamanho: 15 px lê como os 14 de antes */
+    font-size: 0.9375rem;
   }
   :focus-visible {
     outline: 2px solid var(--accent-bright);
@@ -146,4 +151,58 @@ html [data-sonner-toaster][data-sonner-theme='light'] {
   --info-text: hsl(210, 92%, 38%);
   --warning-text: hsl(31, 92%, 30%);
   --error-text: hsl(360, 100%, 38%);
+}
+
+/*
+ * O menu lateral é a parede de ferramentas da oficina: painel grafite com o
+ * pontilhado de chapa perfurada. Redefine as cores LOCALMENTE, então tudo o que
+ * mora nele (oficina, aviso do plano, botões) se ajusta sozinho, no claro e no
+ * escuro. É o único lugar com textura no painel inteiro.
+ */
+.painel-ferramentas {
+  --surface: #262b30;
+  --surface-muted: #2e343a;
+  --border: #383f46;
+  --foreground: #f1f3f5;
+  --muted: #a7b0b9;
+  /* laranja um tom mais claro no grafite: o da marca dava 3,8:1 sobre o fundo alaranjado (AA pede 4,5) */
+  --accent: #ff8a47;
+  --accent-bright: #ff8a47;
+  --accent-hover: #ffa06b;
+  --accent-foreground: #171a1d;
+  --accent-soft: rgb(242 107 29 / 0.16);
+  color-scheme: dark;
+  color: var(--foreground);
+  background-color: #1c2024;
+  background-image: radial-gradient(circle, rgb(255 255 255 / 0.11) 1.5px, transparent 1.9px);
+  background-size: 14px 14px;
+  background-position: 7px 7px;
+}
+.dark .painel-ferramentas {
+  background-color: #191c20;
+  --surface: #1e2226;
+  --surface-muted: #262b30;
+  --border: #2f353b;
+}
+
+/*
+ * Faixa zebrada de atenção (preto e amarelo, como a fita do chão da oficina).
+ * Só onde a coisa pede atenção de verdade: o que está parado ou mudou depois
+ * do combinado. Nunca como enfeite.
+ */
+@utility faixa-zebrada {
+  position: relative;
+  overflow: hidden;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 4px;
+    background: repeating-linear-gradient(-45deg, #f5b301 0 8px, #1c2024 8px 16px);
+  }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.005em;
 }

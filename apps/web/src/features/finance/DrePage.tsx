@@ -195,7 +195,7 @@ function Resumo({ dados }: { dados: Dre }) {
           <p className="text-sm text-muted">{t.rotulo}</p>
           <p
             className={cn(
-              'mt-1 text-lg font-semibold sm:text-xl tabular',
+              'mt-1 font-display text-2xl font-semibold sm:text-[1.75rem] tabular',
               t.destaque && t.valor < 0 && 'text-danger',
               t.destaque && t.valor > 0 && 'text-success',
             )}

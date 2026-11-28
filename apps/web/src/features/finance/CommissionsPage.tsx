@@ -107,12 +107,12 @@ function Totais({ dados }: { dados: CommissionReport }) {
         </div>
         <div>
           <p className="text-sm text-muted">Já ganho</p>
-          <p className="mt-1 text-xl font-semibold tabular">{formatBRL(dados.totals.earnedCents)}</p>
+          <p className="mt-1 font-display text-[1.75rem] font-semibold tabular">{formatBRL(dados.totals.earnedCents)}</p>
           <p className="mt-0.5 text-xs text-muted">proporcional ao que o cliente pagou</p>
         </div>
         <div>
           <p className="text-sm text-muted">Se tudo for recebido</p>
-          <p className="mt-1 text-xl font-semibold tabular text-muted">{formatBRL(dados.totals.fullCommissionCents)}</p>
+          <p className="mt-1 font-display text-[1.75rem] font-semibold tabular text-muted">{formatBRL(dados.totals.fullCommissionCents)}</p>
           <p className="mt-0.5 text-xs text-muted">comissão cheia das OS do período</p>
         </div>
       </div>

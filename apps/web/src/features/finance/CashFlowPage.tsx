@@ -269,7 +269,7 @@ function Tile({ rotulo, valor, detalhe, tom, destaque, carregando }: {
       ) : (
         <p
           className={cn(
-            'mt-1 text-lg font-semibold sm:text-xl',
+            'mt-1 font-display text-2xl font-semibold sm:text-[1.75rem]',
             destaque && (valor ?? 0) < 0 && 'text-danger',
             destaque && (valor ?? 0) > 0 && 'text-success',
           )}

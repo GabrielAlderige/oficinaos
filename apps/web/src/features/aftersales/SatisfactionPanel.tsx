@@ -140,7 +140,7 @@ function Contagem({ rotulo, valor, total, tom }: { rotulo: string; valor: number
   return (
     <div className="rounded-lg border border-border bg-surface px-4 py-3">
       <p className="text-sm text-muted">{rotulo}</p>
-      <p className={cn('mt-1 text-2xl font-semibold tabular', tom)}>{valor}</p>
+      <p className={cn('mt-1 font-display text-[1.75rem] font-semibold tabular', tom)}>{valor}</p>
       <p className="mt-0.5 text-xs text-muted">{total ? Math.round((valor / total) * 100) : 0}% das respostas</p>
     </div>
   );

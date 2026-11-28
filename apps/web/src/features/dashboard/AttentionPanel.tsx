@@ -77,8 +77,10 @@ export function AttentionPanel() {
   if (!atencao.data?.length) return null;
 
   return (
-    <Card className="overflow-hidden">
+    // a fita zebrada do chão da oficina: aqui mora o que está parado
+    <Card className="faixa-zebrada">
       <CardHeader
+        className="pt-5"
         title="Atenção necessária"
         description="O que está parado ou escapando, e onde resolver."
       />

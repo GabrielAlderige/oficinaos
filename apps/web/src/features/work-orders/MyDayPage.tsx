@@ -38,7 +38,7 @@ export function MyDayPage() {
   return (
     <>
       <header className="mb-4">
-        <h1 className="text-xl font-semibold tracking-tight">Minhas OS</h1>
+        <h1 className="font-display text-2xl font-semibold">Minhas OS</h1>
         <p className="text-sm text-muted">Os carros que estão com você agora.</p>
       </header>
 

@@ -8,10 +8,10 @@ export function AuthLayout() {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       {/* a classe "dark" troca os tokens só aqui dentro: o painel é sempre escuro */}
-      <aside className="dark relative hidden flex-col justify-between overflow-hidden bg-background p-10 text-foreground lg:flex">
+      <aside className="painel-ferramentas relative hidden flex-col justify-between overflow-hidden p-10 lg:flex">
         <Brand />
         <div className="relative z-10 max-w-md space-y-4">
-          <h2 className="text-3xl leading-tight font-semibold tracking-tight">
+          <h2 className="font-display text-4xl leading-tight font-semibold">
             Sua oficina organizada, do orçamento à entrega.
           </h2>
           <p className="text-muted">
@@ -45,7 +45,7 @@ export function AuthLayout() {
 export function AuthHeader({ title, description }: { title: string; description?: ReactNode }) {
   return (
     <div className="mb-7 space-y-1.5">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="font-display text-[2rem] leading-tight font-semibold">{title}</h1>
       {description && <p className="text-sm text-muted">{description}</p>}
     </div>
   );

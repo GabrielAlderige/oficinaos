@@ -254,7 +254,7 @@ function Resumo({ rotulo, valor, detalhe, alerta, carregando }: {
       {carregando ? (
         <Skeleton className="mt-1 h-7 w-24" />
       ) : (
-        <p className={cn('mt-1 text-lg font-semibold sm:text-xl', alerta && 'text-danger')}>{formatBRL(valor ?? 0)}</p>
+        <p className={cn('mt-1 font-display text-2xl font-semibold sm:text-[1.75rem]', alerta && 'text-danger')}>{formatBRL(valor ?? 0)}</p>
       )}
       {detalhe && <p className="mt-0.5 text-xs text-muted">{detalhe}</p>}
     </div>

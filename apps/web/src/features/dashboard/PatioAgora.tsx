@@ -90,7 +90,7 @@ export function PatioAgora({ dados }: { dados: DashboardSummary }) {
                   aria-hidden="true"
                 />
               </span>
-              <span className="mt-1 block text-3xl font-semibold tracking-tight">{pilar.valor}</span>
+              <span className="mt-1 block font-display text-4xl font-semibold">{pilar.valor}</span>
               {pilar.detalhe && <span className="mt-0.5 block text-xs text-muted">{pilar.detalhe}</span>}
             </Link>
           );

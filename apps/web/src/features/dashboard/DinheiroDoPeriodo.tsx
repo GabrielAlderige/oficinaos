@@ -100,7 +100,7 @@ function Barra({
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm text-muted">{rotulo}</span>
-        <span className={cn('font-semibold tracking-tight', destaque ? 'text-2xl sm:text-3xl' : 'text-xl')}>
+        <span className={cn('font-display font-semibold', destaque ? 'text-3xl sm:text-4xl' : 'text-2xl')}>
           {formatBRL(valor)}
         </span>
       </div>

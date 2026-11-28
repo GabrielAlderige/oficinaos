@@ -171,14 +171,21 @@ function ItemDoMenu({ item, collapsed, onNavigate }: { item: NavItem; collapsed:
       title={collapsed ? label : undefined}
       className={({ isActive }) =>
         cn(
-          'flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors',
-          isActive ? 'bg-accent-soft text-foreground' : 'text-muted hover:bg-surface-muted hover:text-foreground',
+          'relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[15px] font-medium transition-colors',
+          // ativo: a etiqueta laranja pendurada na ferramenta que está em uso
+          isActive
+            ? 'bg-white/[0.08] text-foreground shadow-[inset_3px_0_0_var(--accent)]'
+            : 'text-muted hover:bg-white/[0.05] hover:text-foreground',
           collapsed && 'justify-center px-0',
         )
       }
     >
-      <Icon className="size-4 shrink-0" aria-hidden="true" />
-      <span className={cn(collapsed && 'sr-only')}>{label}</span>
+      {({ isActive }) => (
+        <>
+          <Icon className={cn('size-4 shrink-0', isActive && 'text-accent')} aria-hidden="true" />
+          <span className={cn(collapsed && 'sr-only')}>{label}</span>
+        </>
+      )}
     </NavLink>
   );
 }
@@ -201,7 +208,7 @@ function SidebarContent({ collapsed, onToggle, onNavigate }: {
   );
   const naTela = (item: NavItem) => (item.end ? pathname === item.to : pathname.startsWith(item.to));
   return (
-    <div className="flex h-full flex-col gap-4 p-3">
+    <div className="painel-ferramentas flex h-full flex-col gap-4 p-3">
       <div className={cn('flex items-center justify-between gap-2 px-1 pt-1', collapsed && 'flex-col')}>
         <Link to="/" aria-label="OficinaOS, início" onClick={onNavigate}>
           <Brand compact={collapsed} />
@@ -232,7 +239,7 @@ function SidebarContent({ collapsed, onToggle, onNavigate }: {
                   type="button"
                   onClick={() => setMaisAberto(fechado)}
                   aria-expanded={!fechado}
-                  className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-muted hover:text-foreground"
+                  className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[15px] font-medium text-muted transition-colors hover:bg-white/[0.05] hover:text-foreground"
                 >
                   <ChevronDown
                     className={cn('size-4 shrink-0 transition-transform', fechado && '-rotate-90')}
@@ -289,7 +296,7 @@ export function AppShell() {
     <div className={cn('flex min-h-dvh', telaCheia && 'h-dvh overflow-hidden')}>
       <aside
         className={cn(
-          'sticky top-0 hidden h-dvh shrink-0 border-r border-border bg-surface transition-[width] duration-200 lg:block',
+          'sticky top-0 hidden h-dvh shrink-0 border-r border-black/25 transition-[width] duration-200 lg:block dark:border-white/[0.06]',
           collapsed ? 'w-[68px]' : 'w-60',
         )}
       >

@@ -138,7 +138,7 @@ function Tile({ rotulo, valor, alerta }: { rotulo: string; valor: number; alerta
   return (
     <div className="min-w-0 rounded-lg border border-border bg-surface px-3 py-2 sm:px-4 sm:py-3">
       <p className="text-xs text-muted sm:text-sm">{rotulo}</p>
-      <p className={cn('mt-1 text-xl font-semibold sm:text-2xl', alerta && valor > 0 && 'text-danger')}>{valor}</p>
+      <p className={cn('mt-1 font-display text-2xl font-semibold sm:text-[1.75rem]', alerta && valor > 0 && 'text-danger')}>{valor}</p>
     </div>
   );
 }
