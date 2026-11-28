@@ -13,7 +13,7 @@ export function ServicesTabs() {
   ];
 
   return (
-    <nav aria-label="Seções de serviços" className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+    <nav aria-label="Seções de serviços" className="mb-5 flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]">
       {abas.map((aba) => (
         <NavLink
           key={aba.to}

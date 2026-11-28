@@ -76,6 +76,8 @@ export const createCounterSaleSchema = z
       z.object({ kind: z.literal('POS') }),
     ]),
     notes: optionalText(500).default(''),
+    /** vender mais do que a prateleira tem: só com a confirmação de quem está vendendo */
+    confirmNegativeStock: z.boolean().default(false),
   })
   .refine((venda) => venda.payment.kind !== 'LATER' || venda.customerId !== null, {
     message: 'Para vender fiado, escolha o cliente: é dele que a oficina vai cobrar',

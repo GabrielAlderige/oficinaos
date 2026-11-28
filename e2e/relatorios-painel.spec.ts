@@ -50,22 +50,20 @@ test('a oficina cronometra o serviço, lê os relatórios e baixa a planilha', a
     await expect(page.getByText(/1 min/).first()).toBeVisible();
   });
 
-  await test.step('o relatório abre por cima, sem sair de onde a pessoa estava', async () => {
+  await test.step('o relatório é uma página com endereço: dá para favoritar e mandar o link', async () => {
     await api(`/work-orders/${ordem.id}/complete`, { token: oficina.token, payload: {} });
-    // de propósito a partir da tela da OS: o popup existe para não tirar
-    // ninguém do lugar
     await page.goto(`/ordens/${ordem.number}`);
-    await page.getByRole('button', { name: 'Relatórios' }).click();
-
-    const popup = page.getByRole('dialog', { name: 'Relatórios' });
-    await expect(popup).toBeVisible();
-    await popup.getByRole('button', { name: 'Mecânicos' }).click();
-    // a tabela chega depois do cabeçalho: ler antes disso pega o esqueleto
-    await expect(popup.getByText(eu.user.name).first()).toBeVisible();
-    const comMecanicos = await textoDe(popup);
+    await page.getByRole('link', { name: 'Relatórios' }).click();
+    await expect(page).toHaveURL(/\/relatorios/);
+    const tela = page.getByRole('main');
+    await tela.getByRole('button', { name: 'Mecânicos' }).click();
+    // o relatório escolhido fica na URL: recarregar volta para ele
+    await expect(page).toHaveURL(/relatorio=mechanics/);
+    await expect(tela.getByText(eu.user.name).first()).toBeVisible();
+    const comMecanicos = await textoDe(tela);
     expect(comMecanicos, 'o responsável da OS aparece').toContain(eu.user.name);
     expect(comMecanicos, 'o tempo veio do cronômetro').toContain('1 min');
-    await captura(page, 'relatorios-02-popup-mecanicos');
+    await captura(page, 'relatorios-02-mecanicos');
 
     const auditoria = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -73,21 +71,20 @@ test('a oficina cronometra o serviço, lê os relatórios e baixa a planilha', a
     expect(auditoria.violations.map((v) => `${v.id}: ${v.nodes.length}`), 'acessibilidade').toEqual([]);
   });
 
-  await test.step('o faturamento fecha com a OS, e o CSV baixa do popup', async () => {
-    const popup = page.getByRole('dialog', { name: 'Relatórios' });
-    await popup.getByRole('button', { name: 'Faturamento' }).click();
-    await expect(popup.getByText('R$ 680,00').first()).toBeVisible();
-    expect(await textoDe(popup), 'R$ 180 de serviço + 2 × R$ 250 de peça').toContain('R$ 680,00');
-    await captura(page, 'relatorios-03-popup-faturamento');
+  await test.step('o faturamento fecha com a OS, e o CSV baixa da página', async () => {
+    const tela = page.getByRole('main');
+    await tela.getByRole('button', { name: 'Faturamento' }).click();
+    await expect(tela.getByText('R$ 680,00').first()).toBeVisible();
+    expect(await textoDe(tela), 'R$ 180 de serviço + 2 × R$ 250 de peça').toContain('R$ 680,00');
+    await captura(page, 'relatorios-03-faturamento');
 
     const baixando = page.waitForEvent('download');
-    await popup.getByRole('button', { name: 'CSV', exact: true }).click();
+    await tela.getByRole('button', { name: 'CSV', exact: true }).click();
     const arquivo = await baixando;
     expect(arquivo.suggestedFilename()).toMatch(/^faturamento-\d{4}-\d{2}-\d{2}-a-\d{4}-\d{2}-\d{2}\.csv$/);
 
-    // fechar devolve a pessoa para a OS, que continua aberta atrás
-    await page.keyboard.press('Escape');
-    await expect(popup).toBeHidden();
+    // o botão de voltar do navegador leva de volta à OS
+    await page.goBack();
     await expect(page.getByRole('heading', { name: new RegExp(`^OS ${ordem.number}`) })).toBeVisible();
   });
 });

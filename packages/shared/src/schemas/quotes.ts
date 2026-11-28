@@ -183,7 +183,15 @@ export const publicQuoteSchema = z.object({
     whatsapp: z.string().nullable(),
     city: z.string().nullable(),
     state: z.string().nullable(),
+    /** CNPJ (ou CPF do MEI) da OFICINA, formatado; o do cliente nunca sai daqui */
+    taxId: z.string().nullable().default(null),
+    addressLine: z.string().nullable().default(null),
+    logoDataUrl: z.string().nullable().default(null),
   }),
+  /** o porquê do orçamento, como estava no envio */
+  complaint: z.string().nullable().default(null),
+  diagnosis: z.string().nullable().default(null),
+  notes: z.string().nullable().default(null),
   customerFirstName: z.string(),
   vehicle: z.object({
     make: z.string(),

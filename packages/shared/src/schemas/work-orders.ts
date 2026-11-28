@@ -26,6 +26,7 @@ const odometer = z.number().int().min(0).max(9_999_999);
 
 /** Data e hora em ISO. Validada pelo próprio parser, sem depender de formato exato. */
 const isoDateTime = z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Data inválida');
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
 
 const person = z.object({ id: z.uuid(), name: z.string() });
 
@@ -45,6 +46,12 @@ export const workOrderItemInputSchema = z
     quantity: positiveQuantity.default(1),
     /** null = preço do catálogo */
     unitPriceCents: cents.nullable().default(null),
+    /**
+     * Custo do item avulso (a peça comprada fora). Sem ele a margem da DRE
+     * saía de 93%: peça de R$ 480 com custo zero é lucro que não existe. Só
+     * vale para quem vê custo; item do catálogo usa o custo do estoque.
+     */
+    unitCostCents: cents.nullable().optional(),
     discountCents: cents.default(0),
     /** "recomendado": o cliente pode desmarcar na página pública (E6) */
     isOptional: z.boolean().default(false),
@@ -65,6 +72,8 @@ export const updateWorkOrderItemSchema = z.object({
   description: optionalText(200).optional(),
   quantity: positiveQuantity.optional(),
   unitPriceCents: cents.optional(),
+  /** custo da linha (margem); só grava para quem vê custo */
+  unitCostCents: cents.nullable().optional(),
   discountCents: cents.optional(),
   isOptional: z.boolean().optional(),
   sourcing: z.enum(ITEM_SOURCINGS).optional(),
@@ -95,6 +104,8 @@ export const createWorkOrderSchema = z.object({
   customerId: z.uuid(),
   vehicleId: z.uuid(),
   odometerKm: odometer.nullable().default(null),
+  /** km menor que o último do carro: a mesma confirmação do check-in e do cadastro */
+  confirmOdometerDecrease: z.boolean().optional(),
   /** relato do cliente: "barulho ao frear" */
   complaint: optionalText(2000).default(''),
   promisedAt: isoDateTime.nullable().default(null),
@@ -230,6 +241,8 @@ export const workOrderItemSchema = z.object({
   totalCents: z.number().int(),
   isOptional: z.boolean(),
   approvalStatus: z.enum(ITEM_APPROVAL_STATUSES),
+  /** o total da linha quando o cliente aprovou; difere de `totalCents` se alguém mexeu depois */
+  approvedTotalCents: z.number().int().nullable(),
   sourcing: z.enum(ITEM_SOURCINGS),
   stockStatus: z.enum(ITEM_STOCK_STATUSES),
   reservedQuantity: z.number(),
@@ -463,6 +476,12 @@ export const deliverWorkOrderSchema = z.object({
   photoAttachmentIds: z.array(z.uuid()).max(12).default([]),
   odometerKm: odometer.nullable().default(null),
   notes: optionalText(500).default(''),
+  /**
+   * Fiado na OS: o carro sai com saldo e o cliente paga depois. A data vira o
+   * vencimento da conta a receber, que antes ficava vencendo no dia da
+   * finalização e aparecia como "vencida" no dia seguinte.
+   */
+  balanceDueDate: isoDate.nullable().default(null),
 });
 
 /** Contagem por status, para o quadro da oficina. */

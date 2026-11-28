@@ -174,6 +174,12 @@ export const workOrderItems = pgTable(
     /** "recomendado": o cliente pode desmarcar na página pública (E6) */
     isOptional: boolean().notNull().default(false),
     approvalStatus: text({ enum: ITEM_APPROVAL_STATUSES }).notNull().default('DRAFT'),
+    /**
+     * O total da linha no momento em que o cliente aprovou. Mexer no preço
+     * depois não muda o que foi combinado: a OS compara os dois e avisa a
+     * oficina de que precisa pedir de novo (relatório de testes, 27/11).
+     */
+    approvedTotalCents: money(),
     sourcing: text({ enum: ITEM_SOURCINGS }).notNull().default('STOCK'),
     stockStatus: text({ enum: ITEM_STOCK_STATUSES }).notNull().default('NONE'),
     reservedQuantity: quantity().notNull().default('0'),

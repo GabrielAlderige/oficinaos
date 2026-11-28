@@ -4,7 +4,10 @@ import {
   statusDoLancamento,
   type SystemFinancialCategoryKey,
 } from '@oficinaos/shared';
-import { hojeNaOficina } from '../../core/org-settings';
+import { randomUUID } from 'node:crypto';
+import { and, eq } from 'drizzle-orm';
+import { hojeNaOficina, readOrganizationSettings } from '../../core/org-settings';
+import { financialEntries, financialSettlements } from '../../db/schema';
 import type { Tx } from '../../db/tenant';
 import * as paymentsRepo from '../payments/payments.repository';
 import * as repo from './finance.repository';
@@ -68,6 +71,24 @@ export async function ensureWorkOrderReceivable(
     ]);
   }
   await syncWorkOrderEntries(tx, organizationId, order);
+}
+
+/**
+ * Fiado na OS: o vencimento do que falta é o dia que a oficina combinou com o
+ * cliente na entrega. Só mexe em conta única ainda em aberto; carnê tem as
+ * datas dele.
+ */
+export async function setWorkOrderBalanceDueDate(
+  tx: Tx,
+  organizationId: string,
+  workOrderId: string,
+  dueDate: string,
+): Promise<void> {
+  const entries = await repo.lockEntriesOfWorkOrder(tx, organizationId, workOrderId);
+  const [conta] = entries;
+  if (entries.length !== 1 || !conta || conta.installmentCount !== 1) return;
+  if (conta.status === 'PAID' || conta.status === 'CANCELED') return;
+  await repo.updateEntry(tx, conta.id, { dueDate });
 }
 
 /**
@@ -212,4 +233,102 @@ export async function reducePurchasePayable(
     abatido += podeAbater;
   }
   return abatido;
+}
+
+/**
+ * A taxa da maquininha vira despesa, já paga, no mesmo dia do pagamento
+ * (relatório de testes, 27/11). Sem isso o cartão entrava inteiro e o lucro do
+ * mês saía maior. A despesa fica presa ao pagamento pelo `paymentId` da baixa:
+ * cancelar o pagamento cancela a taxa junto.
+ */
+export async function lancarTaxaDoCartao(
+  tx: Tx,
+  organizationId: string,
+  input: {
+    paymentId: string | null;
+    method: string;
+    installments: number;
+    amountCents: number;
+    paidAt: Date;
+    referencia: string;
+    userId: string;
+  },
+): Promise<number> {
+  if (input.method !== 'DEBIT_CARD' && input.method !== 'CREDIT_CARD') return 0;
+  const settings = await readOrganizationSettings(tx, organizationId);
+  const bps =
+    input.method === 'DEBIT_CARD'
+      ? settings.debitFeeBps
+      : input.installments > 1
+        ? settings.creditInstallmentFeeBps
+        : settings.creditFeeBps;
+  const taxa = Math.round((input.amountCents * bps) / 10_000);
+  if (taxa <= 0) return 0;
+  const hoje = await hojeNaOficina(tx, organizationId);
+  const [conta] = await repo.insertEntries(tx, [
+    {
+      organizationId,
+      direction: 'PAYABLE',
+      origin: 'MANUAL',
+      categoryId: await categoriaDoSistema(tx, organizationId, 'FEES'),
+      description: `Taxa da maquininha — ${input.referencia}`,
+      amountCents: taxa,
+      dueDate: hoje,
+      competenceDate: hoje,
+      paidCents: taxa,
+      status: 'PAID',
+      settledAt: input.paidAt,
+      notes: `${(bps / 100).toLocaleString('pt-BR')}% sobre ${(input.amountCents / 100).toFixed(2).replace('.', ',')}`,
+      createdBy: input.userId,
+    },
+  ]);
+  await repo.insertSettlement(tx, {
+    organizationId,
+    entryId: conta!.id,
+    clientRequestId: randomUUID(),
+    amountCents: taxa,
+    method: input.method as 'DEBIT_CARD' | 'CREDIT_CARD',
+    paidAt: input.paidAt,
+    paymentId: input.paymentId,
+    createdBy: input.userId,
+  });
+  return taxa;
+}
+
+/** O pagamento no cartão foi cancelado: a taxa dele também. */
+export async function cancelarTaxaDoCartao(
+  tx: Tx,
+  organizationId: string,
+  paymentId: string,
+  userId: string,
+  reason: string,
+): Promise<void> {
+  const baixas = await tx
+    .select({ settlementId: financialSettlements.id, entryId: financialSettlements.entryId })
+    .from(financialSettlements)
+    .innerJoin(
+      financialEntries,
+      and(eq(financialEntries.organizationId, financialSettlements.organizationId), eq(financialEntries.id, financialSettlements.entryId)),
+    )
+    .where(
+      and(
+        eq(financialSettlements.organizationId, organizationId),
+        eq(financialSettlements.paymentId, paymentId),
+        eq(financialSettlements.status, 'CONFIRMED'),
+        eq(financialEntries.direction, 'PAYABLE'),
+      ),
+    );
+  const agora = new Date();
+  for (const baixa of baixas) {
+    await tx
+      .update(financialSettlements)
+      .set({ status: 'CANCELED', canceledAt: agora, canceledBy: userId, cancelReason: reason })
+      .where(eq(financialSettlements.id, baixa.settlementId));
+    await repo.updateEntry(tx, baixa.entryId, {
+      status: 'CANCELED',
+      canceledAt: agora,
+      canceledBy: userId,
+      cancelReason: reason,
+    });
+  }
 }

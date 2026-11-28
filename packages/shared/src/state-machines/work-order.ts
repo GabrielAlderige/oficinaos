@@ -164,3 +164,13 @@ export function availableActions(
 export function isEditable(status: WorkOrderStatus): boolean {
   return !TERMINAL_WORK_ORDER_STATUSES.includes(status as never);
 }
+
+/**
+ * Itens, preço e desconto. Depois de "Finalizar serviço" a conta a receber já
+ * nasceu e a peça já saiu do estoque: mudar o que foi cobrado exige reabrir a
+ * OS, de propósito, em vez de acontecer sem ninguém perceber. Diagnóstico e
+ * observações continuam abertos até a entrega.
+ */
+export function areItemsEditable(status: WorkOrderStatus): boolean {
+  return isEditable(status) && status !== 'COMPLETED';
+}

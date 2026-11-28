@@ -104,19 +104,21 @@ function CabecalhoDasOrdens({ patio, onVista }: { patio: boolean; onVista(patio:
       actions={
         <span className="flex flex-wrap items-center gap-2">
           <Vistas patio={patio} onChange={onVista} />
-          {patio && (
-            <Button asChild variant="secondary">
-              <Link to="/patio/tv">
-                <Tv />
-                Modo TV
-              </Link>
-            </Button>
-          )}
+          {/* "Nova OS" antes do "Modo TV": o botão que só existe no pátio vai
+              para o fim, e o principal não muda de lugar ao trocar de vista */}
           {canWrite && (
             <Button asChild>
               <Link to="/ordens/nova">
                 <Plus />
                 Nova OS
+              </Link>
+            </Button>
+          )}
+          {patio && (
+            <Button asChild variant="secondary">
+              <Link to="/patio/tv">
+                <Tv />
+                Modo TV
               </Link>
             </Button>
           )}

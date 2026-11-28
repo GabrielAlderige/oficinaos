@@ -361,3 +361,12 @@ export async function markInvitationAccepted(tx: Tx, id: string, userId: string)
     .set({ acceptedAt: new Date(), acceptedByUserId: userId })
     .where(eq(invitations.id, id));
 }
+
+/** O que muda na verificação em duas etapas (segredo, pendente, recuperação). */
+export async function updateUserTotp(
+  tx: Tx,
+  userId: string,
+  patch: Partial<Pick<typeof users.$inferInsert, 'totpSecretEnc' | 'totpPendingSecretEnc' | 'totpEnabledAt' | 'totpRecoveryHashes'>>,
+) {
+  await tx.update(users).set(patch).where(eq(users.id, userId));
+}

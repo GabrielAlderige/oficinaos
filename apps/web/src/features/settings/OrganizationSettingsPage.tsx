@@ -26,6 +26,7 @@ import {
   useUpdateOrganizationSettings,
 } from './api';
 import { BusinessHoursEditor } from './BusinessHoursEditor';
+import { LogoCard } from './LogoCard';
 
 function toFormValues(org: Organization): OrganizationForm {
   return {
@@ -69,6 +70,7 @@ export function OrganizationSettingsPage() {
   return (
     <div className="space-y-6">
       <OrganizationFormCard organization={organization.data} />
+      <LogoCard organization={organization.data} />
       <PixCard />
       <GoogleReviewCard />
       <DeliveryCard />
@@ -326,7 +328,7 @@ function OrganizationFormCard({ organization }: { organization: Organization }) 
 
           <Section title="Endereço">
             <Field label="CEP" htmlFor="zip" error={e.address?.zip?.message} hint="Preenche o resto do endereço sozinho.">
-              <CepInput id="zip" registro={register('address.zip')} setValue={setValue} onErro={(aviso) => toast.info(aviso)} />
+              <CepInput id="zip" registro={register('address.zip')} setValue={setValue} focarDepois="number" onErro={(aviso) => toast.info(aviso)} />
             </Field>
             <Field label="Número" htmlFor="number" error={e.address?.number?.message}>
               <Input {...fieldA11y('number', e.address?.number?.message)} {...register('address.number')} />

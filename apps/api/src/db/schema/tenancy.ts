@@ -44,6 +44,13 @@ export const organizations = pgTable(
     email: citext(),
     address: jsonb().$type<Address>(),
     logoKey: text(),
+    /**
+     * O logo da oficina, já reduzido no navegador (até 320 px), como data URL.
+     * Pequeno o bastante para morar na linha da oficina e sair junto no
+     * orçamento público e na OS impressa sem passar pelo armazenamento de
+     * arquivos — que é privado e amarrado a uma OS.
+     */
+    logoDataUrl: text(),
     timezone: text().notNull().default('America/Sao_Paulo'),
     businessHours: jsonb().$type<BusinessHours>(),
     settings: jsonb().$type<Record<string, unknown>>().notNull().default({}),
@@ -66,6 +73,16 @@ export const users = pgTable('users', {
   emailVerifiedAt: timestamptz(),
   lastLoginAt: timestamptz(),
   isPlatformAdmin: boolean().notNull().default(false),
+  /**
+   * Verificação em duas etapas (relatório de testes, 27/11). O segredo do app
+   * autenticador fica cifrado com SECRETS_KEY; `totpPendingSecretEnc` é o da
+   * configuração em andamento, que só vale depois do primeiro código certo.
+   * Os códigos de recuperação ficam só como hash (sha-256), como senha.
+   */
+  totpSecretEnc: text(),
+  totpPendingSecretEnc: text(),
+  totpEnabledAt: timestamptz(),
+  totpRecoveryHashes: jsonb().$type<string[]>(),
   deletedAt: timestamptz(),
   ...timestamps,
 });

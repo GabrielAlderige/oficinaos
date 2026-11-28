@@ -27,7 +27,14 @@ export function usePayments(workOrderId: string) {
 export function useRecordPayment(workOrderId: string, workOrderNumber: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { method: PaymentMethod; amountCents: number; installments?: number; notes?: string }) =>
+    mutationFn: (body: {
+      method: PaymentMethod;
+      amountCents: number;
+      installments?: number;
+      notes?: string;
+      /** null = agora; data passada = o pagamento que entrou antes e só foi lançado hoje */
+      paidAt?: string | null;
+    }) =>
       api<PaymentList>(`/work-orders/${workOrderId}/payments`, { method: 'POST', json: body }),
     onSuccess: (lista) => {
       queryClient.setQueryData(paymentKeys.list(workOrderId), lista);

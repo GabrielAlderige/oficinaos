@@ -652,6 +652,34 @@
       "when": 1795708441162,
       "tag": "0092_lojas_online",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795863744774,
+      "tag": "0093_aprovado_no_item",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795864935296,
+      "tag": "0094_logo_da_oficina",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795867118066,
+      "tag": "0095_evento_dados_da_os",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1795868601614,
+      "tag": "0096_dois_fatores",
+      "breakpoints": true
     }
   ]
 }

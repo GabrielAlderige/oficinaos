@@ -34,48 +34,80 @@ type Consulta = (tx: Tx, organizationId: string, janela: Janela, limit: number) 
 
 // ------------------------------- faturamento -------------------------------
 
+/**
+ * "Faturado" é UM número em todo o sistema: OS finalizadas mais venda de
+ * balcão. O relatório contava só as OS e dava R$ 567 enquanto o Início, o
+ * Lucro do mês e a Minha rede davam R$ 619 — a mesma palavra, dois valores
+ * (relatório de testes, 27/11). As colunas separadas mostram de onde veio.
+ */
 const faturamento: Consulta = async (tx, organizationId, janela) => {
   const { rows } = await tx.execute<Record<string, unknown>>(sql`
-    select to_char((completed_at at time zone (select timezone from organizations where id = ${organizationId}))::date, 'YYYY-MM-DD') as dia,
-           count(*)::int as ordens,
-           coalesce(sum(${DEVIDO}), 0)::bigint as faturado,
-           coalesce(sum(work_orders.paid_cents), 0)::bigint as recebido
-    from work_orders
-    where work_orders.organization_id = ${organizationId}
-      and work_orders.status <> 'CANCELED'
-      and work_orders.completed_at >= ${janela.from} and work_orders.completed_at < ${janela.to}
-    group by 1
+    with fuso as (select timezone from organizations where id = ${organizationId}),
+    os as (
+      select to_char((completed_at at time zone (select timezone from fuso))::date, 'YYYY-MM-DD') as dia,
+             count(*)::int as ordens,
+             coalesce(sum(${DEVIDO}), 0)::bigint as faturado,
+             coalesce(sum(work_orders.paid_cents), 0)::bigint as recebido
+      from work_orders
+      where work_orders.organization_id = ${organizationId}
+        and work_orders.status <> 'CANCELED'
+        and work_orders.completed_at >= ${janela.from} and work_orders.completed_at < ${janela.to}
+      group by 1
+    ),
+    balcao as (
+      select to_char((sold_at at time zone (select timezone from fuso))::date, 'YYYY-MM-DD') as dia,
+             coalesce(sum(total_cents), 0)::bigint as faturado
+      from counter_sales
+      where organization_id = ${organizationId} and status = 'COMPLETED'
+        and sold_at >= ${janela.from} and sold_at < ${janela.to}
+      group by 1
+    )
+    select coalesce(os.dia, balcao.dia) as dia,
+           coalesce(os.ordens, 0)::int as ordens,
+           coalesce(os.faturado, 0)::bigint as faturado_os,
+           coalesce(balcao.faturado, 0)::bigint as balcao,
+           coalesce(os.recebido, 0)::bigint as recebido
+    from os full outer join balcao on balcao.dia = os.dia
     order by 1
   `);
   const linhas = rows.map((linha) => ({
     dia: String(linha.dia),
     ordens: num(linha.ordens),
-    faturado: num(linha.faturado),
+    faturadoOs: num(linha.faturado_os),
+    balcao: num(linha.balcao),
+    faturado: num(linha.faturado_os) + num(linha.balcao),
     recebido: num(linha.recebido),
-    ticket: num(linha.ordens) ? Math.round(num(linha.faturado) / num(linha.ordens)) : 0,
+    ticket: num(linha.ordens) ? Math.round(num(linha.faturado_os) / num(linha.ordens)) : 0,
   }));
-  const ordens = linhas.reduce((soma, linha) => soma + linha.ordens, 0);
-  const faturado = linhas.reduce((soma, linha) => soma + linha.faturado, 0);
-  const recebido = linhas.reduce((soma, linha) => soma + linha.recebido, 0);
+  const soma = (chave: 'ordens' | 'faturadoOs' | 'balcao' | 'faturado' | 'recebido') =>
+    linhas.reduce((total, linha) => total + linha[chave], 0);
+  const ordens = soma('ordens');
+  const faturadoOs = soma('faturadoOs');
+  const balcao = soma('balcao');
   return {
     columns: [
       { key: 'dia', label: 'Dia', format: 'date' },
       { key: 'ordens', label: 'OS finalizadas', format: 'number' },
+      { key: 'faturadoOs', label: 'Em OS', format: 'money' },
+      { key: 'balcao', label: 'Balcão', format: 'money' },
       { key: 'faturado', label: 'Faturado', format: 'money' },
-      { key: 'recebido', label: 'Recebido', format: 'money' },
-      { key: 'ticket', label: 'Ticket médio', format: 'money' },
+      { key: 'recebido', label: 'Recebido das OS', format: 'money' },
+      { key: 'ticket', label: 'Ticket médio da OS', format: 'money' },
     ],
     rows: linhas,
     totals: {
       dia: 'Total',
       ordens,
-      faturado,
-      recebido,
-      ticket: ordens ? Math.round(faturado / ordens) : 0,
+      faturadoOs,
+      balcao,
+      faturado: soma('faturado'),
+      recebido: soma('recebido'),
+      ticket: ordens ? Math.round(faturadoOs / ordens) : 0,
     },
-    summary: ordens
-      ? `${ordens} ${ordens === 1 ? 'OS finalizada' : 'OS finalizadas'} no período. Faturado e recebido são contas diferentes: o fiado aparece na diferença.`
-      : 'Nenhuma OS finalizada no período.',
+    summary:
+      ordens || balcao
+        ? `${ordens} ${ordens === 1 ? 'OS finalizada' : 'OS finalizadas'} no período${balcao ? ', mais a venda de balcão' : ''}. Faturado é o mesmo número do Início e do Lucro do mês; o fiado aparece na diferença para o recebido.`
+        : 'Nenhuma OS finalizada nem venda de balcão no período.',
   };
 };
 

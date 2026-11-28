@@ -74,6 +74,40 @@ export function Sheet({ open, onOpenChange, title, children }: {
   );
 }
 
+/**
+ * Painel de detalhe que entra pela DIREITA, com título à vista e botão de
+ * fechar. O agendamento e a nota usavam o `Sheet` do menu do celular: abriam
+ * à esquerda, por cima do menu, sem título e sem margem — pareciam cortados.
+ */
+export function SidePanel({ open, onOpenChange, title, children }: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <D.Root open={open} onOpenChange={onOpenChange}>
+      <D.Portal>
+        <D.Overlay className={overlayClass} />
+        <D.Content
+          aria-describedby={undefined}
+          className="fixed inset-y-0 right-0 z-50 flex w-[26rem] max-w-[92vw] flex-col border-l border-border bg-surface shadow-xl focus:outline-none motion-safe:animate-[oos-slide-in-right_200ms_ease-out]"
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+            <D.Title className="text-base font-semibold">{title}</D.Title>
+            <D.Close asChild>
+              <Button variant="ghost" size="icon" className="-mt-1 -mr-2 size-8" aria-label="Fechar">
+                <X className="size-4" />
+              </Button>
+            </D.Close>
+          </div>
+          <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        </D.Content>
+      </D.Portal>
+    </D.Root>
+  );
+}
+
 // ---- Confirmação (antes de toda ação destrutiva) ----
 
 export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, destructive = false, onConfirm }: {

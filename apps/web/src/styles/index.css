@@ -129,6 +129,11 @@
     transform: translateX(-100%);
   }
 }
+@keyframes oos-slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+}
 
 /*
  * Os avisos (sonner, richColors) no tema claro vêm com texto abaixo de 4,5:1 —

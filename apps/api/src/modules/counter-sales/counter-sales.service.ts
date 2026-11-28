@@ -3,6 +3,7 @@ import {
   can,
   counterSaleTotals,
   ErrorCode,
+  milliToNumber,
   lineGrossCents,
   milliToDecimal,
   parseQuantity,
@@ -16,6 +17,8 @@ import { recordActivity } from '../../core/audit';
 import type { AuthContext, ClientInfo, ServiceDeps } from '../../core/auth-context';
 import { COUNTER_COUNTER_SALE, nextNumber } from '../../core/counters';
 import { AppError, notFound } from '../../core/errors';
+import { readOrganizationSettings } from '../../core/org-settings';
+import { lancarTaxaDoCartao } from '../finance/finance.sync';
 import { hojeNaOficina } from '../../core/org-settings';
 import {
   counterSaleItems,
@@ -170,6 +173,27 @@ export class CounterSalesService {
           });
         }
       }
+      /**
+       * Vender 25 com 20 na prateleira passava só com um aviso amarelo depois
+       * (relatório de testes, 27/11). Agora a venda para ANTES e pergunta;
+       * a oficina que desligou "permitir estoque negativo" não vende.
+       */
+      const ficariamNegativas = [...pecas.values()].filter((peca) => peca.trackStock && peca.onHand < 0);
+      if (ficariamNegativas.length) {
+        const settings = await readOrganizationSettings(tx, auth.organizationId);
+        if (!settings.allowNegativeStock || !input.confirmNegativeStock) {
+          const nomes = ficariamNegativas.map((peca) => peca.name).join(', ');
+          throw new AppError(
+            409,
+            ErrorCode.NEGATIVE_STOCK,
+            'Estoque insuficiente',
+            settings.allowNegativeStock
+              ? `Não há estoque suficiente de ${nomes}. Confira a prateleira: se a peça está lá, venda mesmo assim e acerte a contagem depois.`
+              : `Não há estoque suficiente de ${nomes}, e esta oficina não permite estoque negativo. Dê entrada na peça antes de vender.`,
+            ficariamNegativas.map((peca) => ({ path: `body.items.${peca.id}`, message: `${peca.name}: ficaria com ${milliToNumber(peca.onHand)}` })),
+          );
+        }
+      }
       for (const peca of pecas.values()) {
         if (peca.trackStock) {
           await tx.update(parts).set({ quantityOnHand: milliToDecimal(peca.onHand) }).where(eq(parts.id, peca.id));
@@ -209,6 +233,16 @@ export class CounterSalesService {
             paidCents: totais.totalCents,
             status: 'PAID',
             settledAt: new Date(),
+          });
+          // no cartão, a taxa da maquininha vira despesa (como na OS)
+          await lancarTaxaDoCartao(tx, auth.organizationId, {
+            paymentId: null,
+            method: input.payment.method,
+            installments: 1,
+            amountCents: totais.totalCents,
+            paidAt: new Date(),
+            referencia: `venda de balcão nº ${number}`,
+            userId: auth.userId,
           });
         }
       }

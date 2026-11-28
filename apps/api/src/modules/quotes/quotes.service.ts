@@ -11,6 +11,7 @@ import {
   effectiveQuoteStatus,
   ErrorCode,
   formatBRL,
+  formatDocument,
   isQuoteAnswerable,
   type ManualDecisionInput,
   milliToNumber,
@@ -39,6 +40,7 @@ import { iniciarTeste } from '../billing/inicio-do-teste';
 import type { MessagingService } from '../messaging/messaging.service';
 import * as workOrderRepo from '../work-orders/work-orders.repository';
 import { applyWorkOrderChange, pricingLineOf } from '../work-orders/totals';
+import * as messagingRepo from '../messaging/messaging.repository';
 import * as repo from './quotes.repository';
 import { linkDeBaixar } from '../uploads/uploads.service';
 import { marcarPrazoDosVideos } from '../uploads/videos.service';
@@ -99,6 +101,9 @@ export class QuotesService {
         },
         message: blankToNull(input.message),
         warranty: { days: order.warrantyDays, km: order.warrantyKm },
+        complaint: order.complaint ?? null,
+        diagnosis: order.diagnosis ?? null,
+        notes: order.customerNotes ?? null,
       };
 
       // os totais saem do MESMO cálculo da prévia (pricing.ts), com o desconto
@@ -578,6 +583,16 @@ export class QuotesService {
         quoteId: found.quote.id,
         status: 'RECEIVED',
       });
+      // a pergunta abre (ou sobe) a conversa do cliente: antes ela ficava só no
+      // sino, e Conversas continuava vazia. Sem `lastInboundAt`: pergunta pela
+      // página não abre a janela de 24 h do WhatsApp oficial
+      const agora = new Date();
+      await messagingRepo.upsertConversation(tx, found.quote.organizationId, found.customerId, {
+        lastMessageAt: agora,
+        lastPreview: `Pergunta no orçamento: ${message}`.slice(0, 160),
+        lastDirection: 'INBOUND',
+      });
+      await messagingRepo.bumpUnread(tx, found.quote.organizationId, found.customerId);
       await this.notify(tx, found, 'QUOTE_QUESTION', 'Pergunta do cliente', `${found.customerName}: "${message.slice(0, 120)}"`);
     });
   }
@@ -783,6 +798,12 @@ export class QuotesService {
     }
 
     const snapshot = found.quote.snapshot;
+    // o logo é o de hoje (trocar o logo não muda o que foi orçado)
+    const [oficina] = await tx
+      .select({ logoDataUrl: organizations.logoDataUrl })
+      .from(organizations)
+      .where(eq(organizations.id, found.quote.organizationId))
+      .limit(1);
     return {
       number: found.quote.number,
       kind: found.quote.kind,
@@ -796,7 +817,13 @@ export class QuotesService {
         whatsapp: snapshot.shop.whatsapp ?? null,
         city: snapshot.shop.city ?? null,
         state: snapshot.shop.state ?? null,
+        taxId: snapshot.shop.document ? formatDocument(snapshot.shop.document) : null,
+        addressLine: snapshot.shop.addressLine ?? null,
+        logoDataUrl: oficina?.logoDataUrl ?? null,
       },
+      complaint: snapshot.complaint ?? null,
+      diagnosis: snapshot.diagnosis ?? null,
+      notes: snapshot.notes ?? null,
       customerFirstName: snapshot.customer.name.trim().split(/\s+/)[0] ?? snapshot.customer.name,
       vehicle: {
         make: snapshot.vehicle.make,
@@ -860,13 +887,23 @@ export class QuotesService {
 
   private async shopSnapshot(tx: Tx, organizationId: string): Promise<QuoteSnapshot['shop']> {
     const [row] = await tx.select().from(organizations).where(eq(organizations.id, organizationId)).limit(1);
-    const address = (row?.address ?? {}) as { city?: string; state?: string };
+    const address = (row?.address ?? {}) as {
+      street?: string;
+      number?: string;
+      district?: string;
+      city?: string;
+      state?: string;
+    };
+    const rua = [address.street, address.number].filter(Boolean).join(', ');
+    const cidade = [address.city, address.state].filter(Boolean).join(' – ');
     return {
       name: row?.name ?? 'Oficina',
       phone: row?.phone ?? null,
       whatsapp: row?.whatsapp ?? null,
       city: address.city ?? null,
       state: address.state ?? null,
+      document: row?.document ?? null,
+      addressLine: [rua, address.district, cidade].filter(Boolean).join(' · ') || null,
     };
   }
 

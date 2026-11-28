@@ -33,11 +33,28 @@ const quantity = () => numeric({ precision: 12, scale: 3 });
 const money = () => bigint({ mode: 'number' });
 
 export interface QuoteSnapshot {
-  shop: { name: string; phone?: string | null; whatsapp?: string | null; city?: string | null; state?: string | null };
+  shop: {
+    name: string;
+    phone?: string | null;
+    whatsapp?: string | null;
+    city?: string | null;
+    state?: string | null;
+    /** CNPJ (ou CPF de quem trabalha como pessoa física) e endereço: o orçamento é documento */
+    document?: string | null;
+    addressLine?: string | null;
+  };
   customer: { name: string };
   vehicle: { make: string; model: string; version?: string | null; plate?: string | null; yearLabel?: string | null };
   message?: string | null;
   warranty?: { days?: number | null; km?: number | null };
+  /**
+   * O porquê do orçamento, como estava no envio: o relato do cliente, o que a
+   * oficina encontrou e as observações para ele. A OS dizia que o diagnóstico
+   * "ajuda a justificar o orçamento", mas o cliente nunca o via.
+   */
+  complaint?: string | null;
+  diagnosis?: string | null;
+  notes?: string | null;
 }
 
 /**

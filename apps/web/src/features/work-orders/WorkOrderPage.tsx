@@ -17,8 +17,8 @@ import {
   type WorkOrder,
   type WorkOrderItem,
 } from '@oficinaos/shared';
-import { Car, ClipboardCheck, History, Pencil, Plus, Printer, Store, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Car, ClipboardCheck, History, MessageSquare, Pencil, Plus, Printer, Store, Trash2 } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { usePageCrumb } from '../../app/layouts/crumbs';
@@ -57,6 +57,7 @@ import { ProductInvoiceCard } from '../invoices/ProductInvoicePanel';
 import { PaymentCard } from '../payments/PaymentCard';
 import { QuoteCard } from '../quotes/QuoteCard';
 import { ItemTimer } from './ItemTimer';
+import { autorDoEvento, detalhesDoEvento } from './timeline-text';
 import { MechanicCard } from './MechanicCard';
 import { VideosCard } from './VideosCard';
 import { ConsultaDoCarroDialog } from '../catalog/ConsultaDoCarro';
@@ -128,6 +129,11 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
   const applyPackage = useApplyPackage(order.id);
   const removeItem = useRemoveItem(order.id);
   const editable = order.status !== 'DELIVERED' && order.status !== 'CANCELED';
+  // finalizado: a conta a receber já nasceu; mexer no que foi cobrado é reabrir a OS
+  const itensEditaveis = editable && order.status !== 'COMPLETED';
+  const mudaramDepois = order.items.filter(
+    (item) => item.approvedTotalCents !== null && item.approvedTotalCents !== item.totalCents,
+  );
 
   return (
     <>
@@ -202,7 +208,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
         </div>
       )}
 
-      <nav aria-label="Seções da OS" className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+      <nav aria-label="Seções da OS" className="mb-5 flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]">
         {ABAS.map((item) => (
           <button
             key={item.chave}
@@ -237,7 +243,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
               description="O que vai ser feito no carro. O orçamento do cliente sai daqui."
               action={
                 canWrite &&
-                editable && (
+                itensEditaveis && (
                   <Button size="sm" variant="secondary" onClick={() => setPicking(true)}>
                     <Plus />
                     Adicionar
@@ -245,6 +251,23 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                 )
               }
             />
+            {order.status === 'COMPLETED' && canWrite && (
+              <p className="mx-5 mb-3 rounded-lg bg-surface-muted/60 px-3 py-2 text-sm text-muted">
+                Serviço finalizado: a conta já foi gerada. Para mudar itens, preço ou desconto, use “Reabrir” lá em cima.
+              </p>
+            )}
+            {mudaramDepois.length > 0 && (
+              <div role="alert" className="mx-5 mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                <p className="font-medium">Mudou depois que o cliente aprovou</p>
+                <p className="text-muted">
+                  {mudaramDepois.length === 1 ? 'Este item foi aprovado' : 'Estes itens foram aprovados'} por{' '}
+                  {formatBRL(mudaramDepois.reduce((soma, item) => soma + (item.approvedTotalCents ?? 0), 0))} e agora{' '}
+                  {mudaramDepois.length === 1 ? 'vale' : 'somam'}{' '}
+                  {formatBRL(mudaramDepois.reduce((soma, item) => soma + item.totalCents, 0))}. Combine a diferença com o
+                  cliente antes de cobrar.
+                </p>
+              </div>
+            )}
             {order.items.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-muted">
                 Nenhum item ainda. Faça o diagnóstico e adicione serviços e peças — o orçamento sai daqui.
@@ -259,18 +282,23 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                       'grid gap-x-4 gap-y-1 px-5 py-3 sm:items-center',
                       // editável, a coluna do meio carrega DOIS campos e o "×":
                       // com 7rem eles espremem até o número sumir
-                      canWrite && editable
-                        ? 'sm:grid-cols-[minmax(0,1fr)_12rem_6rem_4.5rem]'
-                        : 'sm:grid-cols-[minmax(0,1fr)_7rem_7rem_4.5rem]',
+                      // o nome ganha a sobra: "Diagnóstico com scanner" quebrava
+                      // no meio da palavra com 12rem presos nos campos
+                      canWrite && itensEditaveis
+                        ? 'sm:grid-cols-[minmax(0,1fr)_10.5rem_5.5rem_4.5rem]'
+                        : 'sm:grid-cols-[minmax(0,1fr)_7rem_6rem]',
                     )}
                   >
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2">
                         {/* quebra em vez de cortar: com os campos de preço ao lado, sobram uns
                             170 px, e "Alinhamento e balancea…" não diz qual serviço é */}
-                        <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{item.description}</span>
+                        <span className="min-w-0 text-sm font-medium [overflow-wrap:break-word]">{item.description}</span>
                         {item.isOptional && <Badge tone="info">Recomendado</Badge>}
                         {item.sourcing !== 'STOCK' && <Badge>{ITEM_SOURCING_LABELS[item.sourcing]}</Badge>}
+                        {item.approvedTotalCents !== null && item.approvedTotalCents !== item.totalCents && (
+                          <Badge tone="warning">aprovado por {formatBRL(item.approvedTotalCents)}</Badge>
+                        )}
                       </span>
                       {/* cada pedaço inteiro numa linha: quebrar no meio deixava o "6" de
                           "disponível: 6" sozinho embaixo */}
@@ -280,6 +308,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                           item.brand,
                           item.partCode,
                           item.type === 'PART' && item.availableQuantity !== null && `disponível: ${formatQuantity(Math.round(item.availableQuantity * 1000))}`,
+                          item.discountCents > 0 && `desconto de ${formatBRL(item.discountCents)}`,
                         ]
                           .filter(Boolean)
                           .map((parte, indice) => (
@@ -313,7 +342,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                       {/* cronômetro do serviço (E15): quem executa aperta aqui */}
                       <ItemTimer order={order} item={item} />
                     </span>
-                    {canWrite && editable ? (
+                    {canWrite && itensEditaveis ? (
                       <PrecoDaLinha order={order} item={item} />
                     ) : (
                       <span className="text-sm text-muted tabular">
@@ -321,7 +350,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                       </span>
                     )}
                     <span className="text-sm font-medium tabular sm:text-right">{formatBRL(item.totalCents)}</span>
-                    {canWrite && editable && (
+                    {canWrite && itensEditaveis && (
                       <span className="flex justify-end gap-0.5">
                         <Button variant="ghost" size="icon" className="size-8" aria-label={`Editar ${item.description}`} onClick={() => setEditing(item)}>
                           <Pencil />
@@ -335,7 +364,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                 ))}
               </ul>
             )}
-            <TotalsFooter order={order} canDiscount={canDiscount && canWrite && editable} />
+            <TotalsFooter order={order} canDiscount={canDiscount && canWrite && itensEditaveis} />
           </Card>
 
           {/* o vídeo do defeito (E45) fica logo abaixo dos itens: é o que vai
@@ -353,6 +382,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
               mandar o orçamento, executar. Ele morou uma versão na aba do
               dinheiro e sumiu da vista de quem abria a OS para orçar (D67). */}
           <div className={cn('space-y-6', aba !== 'servico' && 'hidden')}>
+            <PerguntasDoCliente order={order} />
             <QuoteCard order={order} quoteId={order.currentQuote?.id ?? null} />
             <MechanicCard order={order} canWrite={canWrite} editable={editable} />
           </div>
@@ -461,6 +491,7 @@ function PrecoDaLinha({ order, item }: { order: WorkOrder; item: WorkOrderItem }
   const update = useUpdateItem(order.id);
   const [quantidade, setQuantidade] = useState(() => formatQuantity(Math.round(item.quantity * 1000)));
   const [preco, setPreco] = useState(() => formatBRLInput(item.unitPriceCents));
+  const [erro, setErro] = useState<string | null>(null);
 
   // a OS mudou por fora (outra pessoa, outro aparelho): a linha acompanha
   const [espelho, setEspelho] = useState({ q: item.quantity, p: item.unitPriceCents });
@@ -478,42 +509,60 @@ function PrecoDaLinha({ order, item }: { order: WorkOrder; item: WorkOrderItem }
   async function gravar() {
     const q = parseTypedQuantity(quantidade);
     const p = parseBRL(preco || '0');
-    if (q === null || p === null) {
-      toast.error('Confira a quantidade e o preço.');
-      desfazer();
+    // o erro fica embaixo do campo até a pessoa corrigir: o aviso genérico no
+    // canto sumia e o valor voltava sem ninguém entender por quê
+    if (q === null || q <= 0) {
+      setErro('Quantidade maior que zero, ex.: 1 ou 2,5');
       return;
     }
+    if (p === null) {
+      setErro('Preço só com números, ex.: 150,00');
+      return;
+    }
+    setErro(null);
     if (q === item.quantity && p === item.unitPriceCents) return;
     try {
       await update.mutateAsync({ itemId: item.id, quantity: q, unitPriceCents: p });
     } catch (err) {
-      toast.error(errorMessage(err));
+      setErro(errorMessage(err));
       desfazer();
     }
   }
 
+  const erroId = `erro-linha-${item.id}`;
   return (
-    <span className="flex items-center gap-1 text-sm text-muted">
-      <Input
-        aria-label={`Quantidade de ${item.description}`}
-        inputMode="decimal"
-        className="h-8 w-14 px-2 text-right tabular"
-        value={quantidade}
-        disabled={update.isPending}
-        onChange={(evento) => setQuantidade(evento.target.value)}
-        onBlur={() => void gravar()}
-      />
-      <span aria-hidden="true">×</span>
-      <AdornedInput
-        leading="R$"
-        aria-label={`Preço de ${item.description}`}
-        inputMode="decimal"
-        className="h-8 w-24 px-2 text-right tabular"
-        value={preco}
-        disabled={update.isPending}
-        onChange={(evento) => setPreco(evento.target.value)}
-        onBlur={() => void gravar()}
-      />
+    <span className="flex flex-col gap-0.5">
+      <span className="flex items-center gap-1 text-sm text-muted">
+        <Input
+          aria-label={`Quantidade de ${item.description}`}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={erro ? erroId : undefined}
+          inputMode="decimal"
+          className="h-8 w-12 px-2 text-right tabular"
+          value={quantidade}
+          disabled={update.isPending}
+          onChange={(evento) => setQuantidade(evento.target.value)}
+          onBlur={() => void gravar()}
+        />
+        <span aria-hidden="true">×</span>
+        <AdornedInput
+          leading="R$"
+          aria-label={`Preço de ${item.description}`}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={erro ? erroId : undefined}
+          inputMode="decimal"
+          className="h-8 w-[5.5rem] px-2 text-right tabular"
+          value={preco}
+          disabled={update.isPending}
+          onChange={(evento) => setPreco(evento.target.value.replace(/[^\d.,]/g, ''))}
+          onBlur={() => void gravar()}
+        />
+      </span>
+      {erro && (
+        <span id={erroId} role="alert" className="text-xs text-danger">
+          {erro}
+        </span>
+      )}
     </span>
   );
 }
@@ -527,17 +576,39 @@ function TotalsFooter({ order, canDiscount }: { order: WorkOrder; canDiscount: b
     order.discountMode === 'AMOUNT' ? formatBRLInput(order.discountValue) : order.discountValue ? formatPercentInput(order.discountValue) : '',
   );
 
+  const [erroDesconto, setErroDesconto] = useState<string | null>(null);
+  const parsedDesconto = mode === 'AMOUNT' ? parseBRL(value || '0') : parsePercent(value || '0');
+  const subtotal = order.totals.subtotalCents;
+  const problemaDesconto =
+    parsedDesconto === null
+      ? 'Só números, ex.: 10 ou 50,00'
+      : mode === 'PERCENT' && parsedDesconto > 10_000
+        ? 'O desconto vai até 100%'
+        : mode === 'AMOUNT' && parsedDesconto > subtotal
+          ? `O desconto passa do subtotal (${formatBRL(subtotal)})`
+          : null;
+  const descontoPrevisto =
+    parsedDesconto === null || problemaDesconto
+      ? null
+      : mode === 'PERCENT'
+        ? Math.round((subtotal * parsedDesconto) / 10_000)
+        : parsedDesconto;
+
   async function save() {
-    const parsed = mode === 'AMOUNT' ? parseBRL(value || '0') : parsePercent(value || '0');
-    if (parsed === null) {
-      toast.error('Valor inválido.');
+    if (problemaDesconto || parsedDesconto === null) {
+      setErroDesconto(problemaDesconto ?? 'Valor inválido');
       return;
     }
+    setErroDesconto(null);
     try {
-      await update.mutateAsync({ version: order.version, discountMode: parsed ? mode : null, discountValue: parsed });
+      await update.mutateAsync({
+        version: order.version,
+        discountMode: parsedDesconto ? mode : null,
+        discountValue: parsedDesconto,
+      });
       setOpen(false);
     } catch (err) {
-      toast.error(errorMessage(err));
+      setErroDesconto(errorMessage(err));
     }
   }
 
@@ -571,7 +642,10 @@ function TotalsFooter({ order, canDiscount }: { order: WorkOrder; canDiscount: b
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
-          <DialogHeader title="Desconto na OS" description="Acima do limite do seu papel, a API pede um gerente." />
+          <DialogHeader
+            title="Desconto na OS"
+            description="Vale para a OS inteira. Se passar do seu limite de desconto, peça para um gerente aplicar."
+          />
           <div className="flex items-end gap-2">
             <Field label="Tipo" htmlFor="discount-mode" className="w-28">
               <Select id="discount-mode" value={mode} onChange={(event) => setMode(event.target.value as DiscountMode)}>
@@ -582,14 +656,27 @@ function TotalsFooter({ order, canDiscount }: { order: WorkOrder; canDiscount: b
                 ))}
               </Select>
             </Field>
-            <Field label="Valor" htmlFor="discount-value" className="flex-1">
+            <Field
+              label="Valor"
+              htmlFor="discount-value"
+              className="flex-1"
+              error={erroDesconto ?? (value && problemaDesconto ? problemaDesconto : undefined)}
+              hint={
+                descontoPrevisto !== null && value
+                  ? `−${formatBRL(descontoPrevisto)} · a OS fica em ${formatBRL(Math.max(0, subtotal - descontoPrevisto + order.totals.surchargeCents))}`
+                  : undefined
+              }
+            >
               <AdornedInput
                 leading={mode === 'AMOUNT' ? 'R$' : undefined}
                 trailing={mode === 'PERCENT' ? '%' : undefined}
                 {...fieldA11y('discount-value')}
                 inputMode="decimal"
                 value={value}
-                onChange={(event) => setValue(event.target.value)}
+                onChange={(event) => {
+                  setValue(event.target.value);
+                  setErroDesconto(null);
+                }}
                 placeholder="0"
               />
             </Field>
@@ -610,49 +697,129 @@ function TotalsFooter({ order, canDiscount }: { order: WorkOrder; canDiscount: b
 
 function ItemEditDialog({ order, item, onClose }: { order: WorkOrder; item: WorkOrderItem; onClose(): void }) {
   const update = useUpdateItem(order.id);
+  const podeVerCusto = useCan('parts:view_cost');
+  const [description, setDescription] = useState(item.description);
   const [quantity, setQuantity] = useState(formatQuantity(Math.round(item.quantity * 1000)));
   const [price, setPrice] = useState(formatBRLInput(item.unitPriceCents));
+  const [cost, setCost] = useState(item.unitCostCents !== null ? formatBRLInput(item.unitCostCents) : '');
+  const [discountMode, setDiscountMode] = useState<DiscountMode>('AMOUNT');
   const [discount, setDiscount] = useState(item.discountCents ? formatBRLInput(item.discountCents) : '');
   const [isOptional, setIsOptional] = useState(item.isOptional);
   const [sourcing, setSourcing] = useState<ItemSourcing>(item.sourcing);
+  const [erro, setErro] = useState<{ campo: string; mensagem: string } | null>(null);
+
+  const parsedQuantity = parseTypedQuantity(quantity);
+  const parsedPrice = parseBRL(price || 'x');
+  const parsedCost = cost.trim() ? parseBRL(cost) : null;
+  const bruto = parsedQuantity !== null && parsedPrice !== null ? Math.round(parsedQuantity * parsedPrice) : null;
+  const parsedDiscountRaw = discountMode === 'AMOUNT' ? parseBRL(discount || '0') : parsePercent(discount || '0');
+  const parsedDiscount =
+    parsedDiscountRaw === null || bruto === null
+      ? null
+      : discountMode === 'AMOUNT'
+        ? parsedDiscountRaw
+        : Math.round((bruto * parsedDiscountRaw) / 10_000);
+  const aprovado = item.approvalStatus === 'APPROVED';
 
   async function save() {
-    const parsedQuantity = parseTypedQuantity(quantity);
-    const parsedPrice = parseBRL(price || '0');
-    const parsedDiscount = parseBRL(discount || '0');
-    if (parsedQuantity === null || parsedPrice === null || parsedDiscount === null) {
-      toast.error('Confira quantidade, preço e desconto.');
-      return;
-    }
+    if (description.trim().length < 2) return setErro({ campo: 'item-description', mensagem: 'Dê um nome ao item' });
+    if (parsedQuantity === null || parsedQuantity <= 0)
+      return setErro({ campo: 'item-quantity', mensagem: 'Quantidade maior que zero, ex.: 1 ou 2,5' });
+    if (parsedPrice === null) return setErro({ campo: 'item-price', mensagem: 'Preço só com números, ex.: 150,00' });
+    if (cost.trim() && parsedCost === null)
+      return setErro({ campo: 'item-cost', mensagem: 'Custo só com números, ex.: 90,00' });
+    if (parsedDiscount === null) return setErro({ campo: 'item-discount', mensagem: 'Desconto só com números' });
+    if (discountMode === 'PERCENT' && (parsedDiscountRaw ?? 0) > 10_000)
+      return setErro({ campo: 'item-discount', mensagem: 'O desconto vai até 100%' });
+    if (bruto !== null && parsedDiscount > bruto)
+      return setErro({ campo: 'item-discount', mensagem: `O desconto passa do valor do item (${formatBRL(bruto)})` });
+    setErro(null);
     try {
       await update.mutateAsync({
         itemId: item.id,
+        description: description.trim(),
         quantity: parsedQuantity,
         unitPriceCents: parsedPrice,
         discountCents: parsedDiscount,
+        ...(podeVerCusto && (cost.trim() || item.unitCostCents !== null) ? { unitCostCents: parsedCost } : {}),
         isOptional,
         sourcing,
       });
       onClose();
     } catch (err) {
-      toast.error(errorMessage(err));
+      setErro({ campo: 'geral', mensagem: errorMessage(err) });
     }
   }
+  const erroDe = (campo: string) => (erro?.campo === campo ? erro.mensagem : undefined);
+  const totalPrevisto = bruto !== null && parsedDiscount !== null ? Math.max(0, bruto - parsedDiscount) : null;
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogHeader title={item.description} description={WORK_ORDER_ITEM_TYPE_LABELS[item.type]} />
+        <DialogHeader title="Editar item" description={WORK_ORDER_ITEM_TYPE_LABELS[item.type]} />
+        {aprovado && item.approvedTotalCents !== null && (
+          <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+            O cliente aprovou este item por {formatBRL(item.approvedTotalCents)}. Se mudar o valor, a OS fica diferente do
+            que ele aprovou: combine com ele antes.
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Quantidade" htmlFor="item-quantity">
+          <Field label="Nome do item" htmlFor="item-description" className="sm:col-span-2" error={erroDe('item-description')}>
+            <Input {...fieldA11y('item-description')} value={description} onChange={(event) => setDescription(event.target.value)} />
+          </Field>
+          <Field label="Quantidade" htmlFor="item-quantity" error={erroDe('item-quantity')}>
             <Input {...fieldA11y('item-quantity')} inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
           </Field>
-          <Field label="Preço unitário" htmlFor="item-price">
+          <Field label="Preço unitário" htmlFor="item-price" error={erroDe('item-price')}>
             <AdornedInput leading="R$" {...fieldA11y('item-price')} inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} />
           </Field>
-          <Field label="Desconto do item" htmlFor="item-discount">
-            <AdornedInput leading="R$" {...fieldA11y('item-discount')} inputMode="decimal" value={discount} onChange={(event) => setDiscount(event.target.value)} placeholder="0,00" />
-          </Field>
+          {podeVerCusto && (
+            <Field
+              label="Custo unitário"
+              htmlFor="item-cost"
+              error={erroDe('item-cost')}
+              hint={
+                parsedCost !== null && parsedPrice
+                  ? `Margem de ${Math.round(((parsedPrice - parsedCost) / parsedPrice) * 100)}%`
+                  : item.type === 'PART'
+                    ? 'Sem custo, o lucro do mês sai maior do que é.'
+                    : undefined
+              }
+            >
+              <AdornedInput leading="R$" {...fieldA11y('item-cost')} inputMode="decimal" value={cost} onChange={(event) => setCost(event.target.value)} placeholder="0,00" />
+            </Field>
+          )}
+          <div className="flex items-end gap-2">
+            <Field label="Desconto" htmlFor="item-discount-mode" className="w-20">
+              <Select
+                id="item-discount-mode"
+                value={discountMode}
+                onChange={(event) => {
+                  setDiscountMode(event.target.value as DiscountMode);
+                  setDiscount('');
+                }}
+              >
+                <option value="AMOUNT">R$</option>
+                <option value="PERCENT">%</option>
+              </Select>
+            </Field>
+            <Field
+              label="Valor do desconto"
+              htmlFor="item-discount"
+              className="flex-1"
+              error={erroDe('item-discount')}
+            >
+              <AdornedInput
+                leading={discountMode === 'AMOUNT' ? 'R$' : undefined}
+                trailing={discountMode === 'PERCENT' ? '%' : undefined}
+                {...fieldA11y('item-discount')}
+                inputMode="decimal"
+                value={discount}
+                onChange={(event) => setDiscount(event.target.value)}
+                placeholder="0"
+              />
+            </Field>
+          </div>
           {item.type === 'PART' && (
             <Field label="Origem da peça" htmlFor="item-sourcing">
               <Select id="item-sourcing" value={sourcing} onChange={(event) => setSourcing(event.target.value as ItemSourcing)}>
@@ -672,6 +839,16 @@ function ItemEditDialog({ order, item, onClose }: { order: WorkOrder; item: Work
             </span>
           </label>
         </div>
+        {totalPrevisto !== null && (
+          <p className="text-sm">
+            Total do item: <span className="font-semibold tabular">{formatBRL(totalPrevisto)}</span>
+          </p>
+        )}
+        {erro?.campo === 'geral' && (
+          <p role="alert" className="text-sm text-danger">
+            {erro.mensagem}
+          </p>
+        )}
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>
             Cancelar
@@ -760,41 +937,103 @@ function DetailsCard({ order, canWrite }: { order: WorkOrder; canWrite: boolean 
     customerNotes !== (order.customerNotes ?? '') ||
     internalNotes !== (order.internalNotes ?? '');
 
+  const [salvoEm, setSalvoEm] = useState<Date | null>(null);
+
+  /**
+   * Salva sozinho ao sair do campo. Antes havia só o botão "Salvar" no fim do
+   * cartão, e quem digitava o diagnóstico e clicava em outra tela perdia o
+   * texto. Sair do campo acontece ANTES da troca de tela, então o clique no
+   * menu já dispara a gravação.
+   */
   async function save() {
+    if (!dirty || update.isPending) return;
     try {
       await update.mutateAsync({ version: order.version, complaint, diagnosis, customerNotes, internalNotes });
-      toast.success('OS atualizada.');
+      setSalvoEm(new Date());
     } catch (err) {
       toast.error(errorMessage(err));
     }
   }
 
+  // fechar a aba com texto não salvo: o navegador pergunta antes
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const avisar = (evento: BeforeUnloadEvent) => evento.preventDefault();
+    window.addEventListener('beforeunload', avisar);
+    return () => window.removeEventListener('beforeunload', avisar);
+  }, [dirty]);
+
+  const aoSair = () => void save();
+
   return (
     <Card>
-      <CardHeader title="Relato e diagnóstico" />
+      <CardHeader title="Relato e diagnóstico" description="Salva sozinho quando você sai do campo." />
       {/* duas colunas (E53): quatro caixas empilhadas eram a metade da OS */}
       <div className="grid gap-4 px-5 py-4 sm:grid-cols-2">
         <Field label="Relato do cliente" htmlFor="wo-complaint">
-          <Textarea id="wo-complaint" rows={2} disabled={!canWrite} value={complaint} onChange={(event) => setComplaint(event.target.value)} />
+          <Textarea id="wo-complaint" onBlur={aoSair} rows={2} disabled={!canWrite} value={complaint} onChange={(event) => setComplaint(event.target.value)} />
         </Field>
         <Field label="Diagnóstico técnico" htmlFor="wo-diagnosis" hint="O que foi encontrado. Ajuda a justificar o orçamento.">
-          <Textarea id="wo-diagnosis" rows={3} disabled={!canWrite} value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} />
+          <Textarea id="wo-diagnosis" onBlur={aoSair} rows={3} disabled={!canWrite} value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} />
         </Field>
         <Field label="Observações para o cliente" htmlFor="wo-customer-notes" hint="Aparece no orçamento e na OS impressa.">
-          <Textarea id="wo-customer-notes" rows={2} disabled={!canWrite} value={customerNotes} onChange={(event) => setCustomerNotes(event.target.value)} />
+          <Textarea id="wo-customer-notes" onBlur={aoSair} rows={2} disabled={!canWrite} value={customerNotes} onChange={(event) => setCustomerNotes(event.target.value)} />
         </Field>
         <Field label="Observações internas" htmlFor="wo-internal-notes" hint="Só a equipe vê.">
-          <Textarea id="wo-internal-notes" rows={2} disabled={!canWrite} value={internalNotes} onChange={(event) => setInternalNotes(event.target.value)} />
+          <Textarea id="wo-internal-notes" onBlur={aoSair} rows={2} disabled={!canWrite} value={internalNotes} onChange={(event) => setInternalNotes(event.target.value)} />
         </Field>
       </div>
       {canWrite && (
         <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
-          {dirty && <span className="mr-auto text-xs text-muted">Alterações não salvas</span>}
-          <Button disabled={!dirty} loading={update.isPending} onClick={() => void save()}>
-            Salvar
+          <span className="mr-auto text-xs text-muted" role="status">
+            {update.isPending
+              ? 'Salvando…'
+              : dirty
+                ? 'Alterações ainda não salvas'
+                : salvoEm
+                  ? `Salvo às ${salvoEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                  : ''}
+          </span>
+          <Button variant="secondary" disabled={!dirty} loading={update.isPending} onClick={() => void save()}>
+            Salvar agora
           </Button>
         </div>
       )}
+    </Card>
+  );
+}
+
+/**
+ * A pergunta que o cliente mandou pelo link do orçamento, à vista na OS
+ * (relatório de testes, 27/11): antes ela só aparecia no sino e sumia. O botão
+ * leva à conversa do cliente, onde dá para responder.
+ */
+function PerguntasDoCliente({ order }: { order: WorkOrder }) {
+  const timeline = useTimeline(order.id);
+  const perguntas = (timeline.data ?? []).filter((evento) => evento.type === 'CUSTOMER_QUESTION').slice(0, 3);
+  if (!perguntas.length || order.status === 'DELIVERED' || order.status === 'CANCELED') return null;
+  return (
+    <Card className="border-info/40">
+      <CardHeader
+        title={perguntas.length === 1 ? 'Pergunta do cliente' : 'Perguntas do cliente'}
+        description="Mandada pela página do orçamento."
+      />
+      <ul className="space-y-3 px-5 pb-3">
+        {perguntas.map((evento) => (
+          <li key={evento.id} className="text-sm">
+            <p className="whitespace-pre-line">“{String(evento.data.message ?? '')}”</p>
+            <p className="text-xs text-muted">{formatDateTime(evento.createdAt)}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="border-t border-border px-5 py-3">
+        <Button asChild variant="secondary" className="w-full">
+          <Link to={`/conversas?cliente=${order.customer.id}`}>
+            <MessageSquare />
+            Responder em Conversas
+          </Link>
+        </Button>
+      </div>
     </Card>
   );
 }
@@ -816,7 +1055,7 @@ function TimelineCard({ order, canWrite }: { order: WorkOrder; canWrite: boolean
 
   return (
     <Card>
-      <CardHeader title="Timeline" description="O que aconteceu com este carro, na ordem." />
+      <CardHeader title="Histórico" description="O que aconteceu com este carro: o quê, de quanto para quanto e quem." />
       {canWrite && (
         <div className="flex gap-2 border-b border-border px-5 py-3">
           <Input
@@ -847,12 +1086,17 @@ function TimelineCard({ order, canWrite }: { order: WorkOrder; canWrite: boolean
               <History className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="text-sm font-medium">{WORK_ORDER_EVENT_TYPE_LABELS[event.type]}</p>
+                {detalhesDoEvento(event).map((linha, indice) => (
+                  <p key={indice} className="text-sm">
+                    {linha}
+                  </p>
+                ))}
                 {typeof event.data.text === 'string' && <p className="text-sm whitespace-pre-line">{event.data.text}</p>}
                 {typeof event.data.reason === 'string' && event.data.reason && (
                   <p className="text-sm text-muted">Motivo: {event.data.reason}</p>
                 )}
                 <p className="text-xs text-muted">
-                  {[formatDateTime(event.createdAt), event.actorName].filter(Boolean).join(' · ')}
+                  {[formatDateTime(event.createdAt), autorDoEvento(event)].filter(Boolean).join(' · ')}
                 </p>
               </div>
             </li>

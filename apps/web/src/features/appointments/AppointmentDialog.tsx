@@ -227,7 +227,11 @@ export function AppointmentDialog({
             </Field>
           </div>
 
-          <Field label="Mecânico" htmlFor="agenda-mecanico" hint="Sem mecânico, o horário não disputa a agenda de ninguém.">
+          <Field
+            label="Mecânico"
+            htmlFor="agenda-mecanico"
+            hint={form.mechanicUserId ? undefined : 'Sem mecânico, o horário não disputa a agenda de ninguém.'}
+          >
             <Select
               id="agenda-mecanico"
               value={form.mechanicUserId}

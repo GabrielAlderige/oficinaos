@@ -198,8 +198,16 @@ function RecordBody({ order, falta, formaInicial, onDone }: {
   const [parcelas, setParcelas] = useState('1');
   const [notas, setNotas] = useState('');
   const [erro, setErro] = useState<string | null>(null);
+  const hoje = diaLocal(new Date());
+  const [dia, setDia] = useState(hoje);
+  const [entregue, setEntregue] = useState('');
 
   const noCartao = method === 'CREDIT_CARD';
+  const emDinheiro = method === 'CASH';
+  const valorCentavos = parseBRL(valor || '0');
+  const entregueCentavos = entregue.trim() ? parseBRL(entregue) : null;
+  const troco =
+    emDinheiro && valorCentavos !== null && entregueCentavos !== null ? entregueCentavos - valorCentavos : null;
 
   async function salvar() {
     setErro(null);
@@ -208,12 +216,18 @@ function RecordBody({ order, falta, formaInicial, onDone }: {
       setErro('Informe um valor válido.');
       return;
     }
+    if (dia > hoje) {
+      setErro('A data do recebimento não pode ser no futuro.');
+      return;
+    }
     try {
       await registrar.mutateAsync({
         method,
         amountCents: centavos,
         installments: noCartao ? Number(parcelas) || 1 : 1,
         notes: notas,
+        // recebido em outro dia: meio-dia daquele dia, para o fuso não empurrar para a véspera
+        paidAt: dia === hoje ? null : new Date(`${dia}T12:00:00`).toISOString(),
       });
       toast.success('Pagamento registrado.');
       onDone();
@@ -246,10 +260,45 @@ function RecordBody({ order, falta, formaInicial, onDone }: {
               {...fieldA11y('payment-amount', undefined, true)}
               inputMode="decimal"
               value={valor}
-              onChange={(event) => setValor(event.target.value)}
+              onChange={(event) => {
+                setValor(event.target.value);
+                // o aviso de valor some quando a pessoa corrige, não fica preso na tela
+                setErro(null);
+              }}
               onBlur={(event) => setValor(arrumarBRL(event.target.value))}
             />
           </Field>
+          <Field label="Recebido em" htmlFor="payment-date" hint={dia === hoje ? 'Hoje' : 'Lançamento de um dia anterior'}>
+            <Input
+              {...fieldA11y('payment-date', undefined, true)}
+              type="date"
+              max={hoje}
+              value={dia}
+              onChange={(event) => setDia(event.target.value || hoje)}
+            />
+          </Field>
+          {emDinheiro && (
+            <Field
+              label="O cliente entregou"
+              htmlFor="payment-cash"
+              hint={
+                troco === null
+                  ? 'Opcional: para calcular o troco.'
+                  : troco >= 0
+                    ? `Troco: ${formatBRL(troco)}`
+                    : `Faltam ${formatBRL(-troco)}`
+              }
+            >
+              <Input
+                {...fieldA11y('payment-cash', undefined, true)}
+                inputMode="decimal"
+                value={entregue}
+                onChange={(event) => setEntregue(event.target.value)}
+                onBlur={(event) => event.target.value && setEntregue(arrumarBRL(event.target.value))}
+                placeholder="0,00"
+              />
+            </Field>
+          )}
         </div>
 
         {noCartao && (
@@ -346,4 +395,11 @@ function CancelDialog({ order, payment, onClose }: {
       </DialogContent>
     </Dialog>
   );
+}
+
+/** AAAA-MM-DD no fuso do aparelho (o `toISOString` daria o dia de Greenwich). */
+function diaLocal(data: Date): string {
+  const mes = String(data.getMonth() + 1).padStart(2, '0');
+  const dia = String(data.getDate()).padStart(2, '0');
+  return `${data.getFullYear()}-${mes}-${dia}`;
 }

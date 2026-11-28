@@ -39,7 +39,10 @@ function Cartao({ order, tv, agora }: { order: WorkOrderListItem; tv: boolean; a
         <span className={cn('font-semibold tabular text-muted', tv ? 'text-lg' : 'text-xs')}>#{order.number}</span>
       </div>
       <p className={cn('mt-1.5 truncate font-medium', tv ? 'text-xl' : 'text-sm')}>{order.vehicleName}</p>
-      <p className={cn('truncate text-muted', tv ? 'text-base' : 'text-xs')}>{firstName(order.customerName)}</p>
+      {/* na TV, de longe, o primeiro nome basta; no painel "Cliente" sozinho parecia nome cortado */}
+      <p className={cn('truncate text-muted', tv ? 'text-base' : 'text-xs')} title={order.customerName}>
+        {tv ? firstName(order.customerName) : order.customerName}
+      </p>
       <div className={cn('mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted', tv ? 'text-base' : 'text-xs')}>
         {order.mechanicName && (
           <span className="inline-flex items-center gap-1">
@@ -120,7 +123,16 @@ export function PatioBoard({ tv = false, agora = new Date() }: { tv?: boolean; a
           São {patio.data.meta.total} carros na oficina; o pátio mostra os {PATIO_MAX} primeiros. A lista mostra todos.
         </Alert>
       )}
-      <div className={cn('grid gap-3', tv ? 'sm:grid-cols-3 lg:grid-cols-5' : 'md:grid-cols-3 xl:grid-cols-5')}>
+      {/* cinco colunas lado a lado sempre: em 3 + 2 a ordem do fluxo se perdia.
+          Sem espaço, a fileira rola de lado em vez de quebrar */}
+      <div
+        className={cn(
+          'grid gap-3',
+          tv
+            ? 'sm:grid-cols-3 lg:grid-cols-5'
+            : 'md:auto-cols-[minmax(12.5rem,1fr)] md:grid-flow-col md:overflow-x-auto md:pb-1',
+        )}
+      >
         {PATIO_COLUMNS.map((coluna) => {
           const carros = doStatus(coluna.statuses);
           return (

@@ -18,6 +18,7 @@ import { Field, fieldA11y, Select } from '../../components/ui/field';
 import { AdornedInput, Input, Textarea } from '../../components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../../components/ui/overlays';
 import { cn } from '../../lib/cn';
+import { ApiError } from '../../lib/api-client';
 import { errorMessage } from '../../lib/errors';
 import { useCan } from '../../lib/session';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
@@ -77,6 +78,7 @@ function Formulario({ onDone }: { onDone(): void }) {
   const [vencimento, setVencimento] = useState(() => hojeMais(30));
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
+  const [faltaEstoque, setFaltaEstoque] = useState<{ texto: string; podeVender: boolean } | null>(null);
 
   const totais = counterSaleTotals(
     linhas.map((linha) => ({ quantityMilli: milliDe(linha.quantidade), unitPriceCents: parseBRL(linha.preco || '0') ?? 0 })),
@@ -119,8 +121,9 @@ function Formulario({ onDone }: { onDone(): void }) {
   const mudar = (chave: string, patch: Partial<Linha>) =>
     setLinhas((atuais) => atuais.map((linha) => (linha.chave === chave ? { ...linha, ...patch } : linha)));
 
-  async function concluir() {
+  async function concluir(confirmNegativeStock = false) {
     setErro(null);
+    setFaltaEstoque(null);
     if (!linhas.length) return setErro('Adicione pelo menos uma peça ou item.');
     if (linhas.some((linha) => milliDe(linha.quantidade) <= 0)) return setErro('Toda linha precisa de quantidade.');
     if (linhas.some((linha) => !linha.partId && linha.description.trim().length < 2)) {
@@ -140,6 +143,7 @@ function Formulario({ onDone }: { onDone(): void }) {
         discountCents: parseBRL(desconto || '0') ?? 0,
         payment: forma === 'PAID' ? { kind: 'PAID', method: metodo } : forma === 'POS' ? { kind: 'POS' } : { kind: 'LATER', dueDate: vencimento },
         notes: observacao,
+        confirmNegativeStock,
       });
       for (const peca of venda.negativeStock) {
         toast.warning(`${peca.name} ficou com estoque negativo. Confira a contagem.`);
@@ -151,6 +155,11 @@ function Formulario({ onDone }: { onDone(): void }) {
       toast.success(`Venda ${venda.number} concluída: ${formatBRL(venda.totalCents)}.`);
       onDone();
     } catch (err) {
+      // falta peça: a venda não sai sem a pessoa dizer que conferiu a prateleira
+      if (err instanceof ApiError && err.code === 'NEGATIVE_STOCK') {
+        setFaltaEstoque({ texto: errorMessage(err), podeVender: /venda mesmo assim/.test(errorMessage(err)) });
+        return;
+      }
       setErro(errorMessage(err));
     }
   }
@@ -356,6 +365,16 @@ function Formulario({ onDone }: { onDone(): void }) {
         </Field>
 
         {erro && <Alert variant="danger">{erro}</Alert>}
+        {faltaEstoque && (
+          <Alert variant="warning">
+            <p>{faltaEstoque.texto}</p>
+            {faltaEstoque.podeVender && (
+              <Button size="sm" variant="secondary" className="mt-2" loading={criar.isPending} onClick={() => void concluir(true)}>
+                Conferi: vender mesmo assim
+              </Button>
+            )}
+          </Alert>
+        )}
       </div>
       <DialogFooter>
         <Button variant="secondary" onClick={onDone} disabled={criar.isPending}>

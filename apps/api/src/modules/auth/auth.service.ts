@@ -11,6 +11,8 @@ import {
   permissionsFor,
   type SessionInfo,
   type signupSchema,
+  type TotpSetup,
+  type TotpStatus,
   situacaoDaAssinatura,
   TRIAL_AUTOSTART_DAYS,
   TRIAL_DAYS,
@@ -45,6 +47,8 @@ import * as repo from './auth.repository';
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password';
 import { isoOrNull } from '../../core/normalize';
 import { randomToken, sha256 } from './tokens';
+import { cifrar, decifrar } from '../../core/secrets';
+import { conferirCodigo, linkDoApp, normalizarRecuperacao, novoSegredo, novosCodigosDeRecuperacao } from '../../core/totp';
 import { CicloDoTeste } from '../billing/ciclo-do-teste';
 
 /** Resposta de login + o refresh token, que só vai para o cookie (nunca no corpo). */
@@ -220,6 +224,8 @@ export class AuthService {
       throw invalidCredentials();
     }
     if (!(await verifyPassword(user.passwordHash, input.password))) throw invalidCredentials();
+    // a senha certa ainda não basta para quem ligou a verificação em duas etapas
+    if (user.totpEnabledAt && user.totpSecretEnc) await this.conferirSegundoFator(user, input.totpCode);
 
     const organizations = await withUser(db, user.id, (tx) => repo.listUserMemberships(tx, user.id));
     const chosen =
@@ -246,6 +252,139 @@ export class AuthService {
     });
 
     return this.startSession(user.id, chosen.organizationId, client);
+  }
+
+  /**
+   * O segundo fator do login: o código do app (±30 s) ou um código de
+   * recuperação, que vale uma vez só. Sem código, a resposta diz que falta —
+   * é assim que a tela sabe abrir o campo.
+   */
+  private async conferirSegundoFator(
+    user: { id: string; totpSecretEnc: string | null; totpRecoveryHashes: string[] | null },
+    codigo: string | undefined,
+  ): Promise<void> {
+    if (!codigo) {
+      throw new AppError(401, ErrorCode.TOTP_REQUIRED, 'Falta o código', 'Digite o código de 6 dígitos do app autenticador.');
+    }
+    const segredo = decifrar(user.totpSecretEnc!, this.deps.env.SECRETS_KEY);
+    if (conferirCodigo(segredo, codigo)) return;
+    const hash = sha256(normalizarRecuperacao(codigo));
+    const restantes = user.totpRecoveryHashes ?? [];
+    if (normalizarRecuperacao(codigo).length === 8 && restantes.includes(hash)) {
+      await withoutTenant(this.deps.db, (tx) =>
+        repo.updateUserTotp(tx, user.id, { totpRecoveryHashes: restantes.filter((h) => h !== hash) }),
+      );
+      return;
+    }
+    throw new AppError(401, ErrorCode.TOTP_INVALID, 'Código não confere', 'Confira o código no app (ele muda a cada 30 segundos).');
+  }
+
+  // ------------------------------------------- verificação em duas etapas
+
+  async totpStatus(ref: SessionRef): Promise<TotpStatus> {
+    const user = await withoutTenant(this.deps.db, (tx) => repo.findUserById(tx, ref.userId));
+    if (!user) throw unauthorized('Sessão inválida.');
+    return {
+      enabled: Boolean(user.totpEnabledAt),
+      enabledAt: user.totpEnabledAt?.toISOString() ?? null,
+      recoveryLeft: user.totpRecoveryHashes?.length ?? 0,
+    };
+  }
+
+  /** Passo 1: um segredo novo, ainda pendente, e o link que o QR leva ao app. */
+  async totpSetup(ref: SessionRef): Promise<TotpSetup> {
+    const user = await withoutTenant(this.deps.db, (tx) => repo.findUserById(tx, ref.userId));
+    if (!user) throw unauthorized('Sessão inválida.');
+    const segredo = novoSegredo();
+    await withoutTenant(this.deps.db, (tx) =>
+      repo.updateUserTotp(tx, user.id, { totpPendingSecretEnc: cifrar(segredo, this.deps.env.SECRETS_KEY) }),
+    );
+    return { secret: segredo, otpauthUrl: linkDoApp(segredo, user.email) };
+  }
+
+  /** Passo 2: o primeiro código certo liga a verificação e entrega os códigos de recuperação. */
+  async totpEnable(ref: SessionRef, codigo: string, client: ClientInfo): Promise<{ recoveryCodes: string[] }> {
+    const user = await withoutTenant(this.deps.db, (tx) => repo.findUserById(tx, ref.userId));
+    if (!user?.totpPendingSecretEnc) {
+      throw new AppError(409, ErrorCode.CONFLICT, 'Comece de novo', 'Gere o QR de novo para ligar a verificação.');
+    }
+    const segredo = decifrar(user.totpPendingSecretEnc, this.deps.env.SECRETS_KEY);
+    if (!conferirCodigo(segredo, codigo)) {
+      throw new AppError(422, ErrorCode.TOTP_INVALID, 'Código não confere', 'Confira o código no app (ele muda a cada 30 segundos).');
+    }
+    const recuperacao = novosCodigosDeRecuperacao();
+    await withoutTenant(this.deps.db, (tx) =>
+      repo.updateUserTotp(tx, user.id, {
+        totpSecretEnc: user.totpPendingSecretEnc,
+        totpPendingSecretEnc: null,
+        totpEnabledAt: new Date(),
+        totpRecoveryHashes: recuperacao.map((c) => sha256(normalizarRecuperacao(c))),
+      }),
+    );
+    await withTenant(this.deps.db, { organizationId: ref.organizationId, userId: ref.userId }, (tx) =>
+      recordActivity(tx, {
+        organizationId: ref.organizationId,
+        actorUserId: ref.userId,
+        action: 'auth.totp_enabled',
+        entityType: 'user',
+        entityId: ref.userId,
+        ...client,
+      }),
+    );
+    return { recoveryCodes: recuperacao };
+  }
+
+  /** Desligar pede a senha: quem pegou o computador destravado não tira a proteção. */
+  async totpDisable(ref: SessionRef, senha: string, client: ClientInfo): Promise<void> {
+    const user = await withoutTenant(this.deps.db, (tx) => repo.findUserById(tx, ref.userId));
+    if (!user || !(await verifyPassword(user.passwordHash, senha))) throw invalidCredentials();
+    await withoutTenant(this.deps.db, (tx) =>
+      repo.updateUserTotp(tx, user.id, {
+        totpSecretEnc: null,
+        totpPendingSecretEnc: null,
+        totpEnabledAt: null,
+        totpRecoveryHashes: null,
+      }),
+    );
+    await withTenant(this.deps.db, { organizationId: ref.organizationId, userId: ref.userId }, (tx) =>
+      recordActivity(tx, {
+        organizationId: ref.organizationId,
+        actorUserId: ref.userId,
+        action: 'auth.totp_disabled',
+        entityType: 'user',
+        entityId: ref.userId,
+        ...client,
+      }),
+    );
+  }
+
+  /**
+   * Trocar a senha logado. As OUTRAS sessões caem: se alguém sabia a senha
+   * antiga, sai junto. A sessão de quem trocou continua.
+   */
+  async changePassword(ref: SessionRef, input: { currentPassword: string; newPassword: string }, client: ClientInfo): Promise<void> {
+    const user = await withoutTenant(this.deps.db, (tx) => repo.findUserById(tx, ref.userId));
+    if (!user || !(await verifyPassword(user.passwordHash, input.currentPassword))) {
+      throw new AppError(422, ErrorCode.INVALID_CREDENTIALS, 'Senha atual incorreta', 'Confira a senha atual.', [
+        { path: 'body.currentPassword', message: 'Senha atual incorreta' },
+      ]);
+    }
+    const hash = await hashPassword(input.newPassword);
+    const derrubadas = await withoutTenant(this.deps.db, async (tx) => {
+      await repo.updateUserPassword(tx, user.id, hash);
+      return revokeSessions(tx, { userId: user.id, exceptId: ref.sessionId }, 'PASSWORD_RESET');
+    });
+    derrubadas.forEach((id) => this.deps.caches.sessions.delete(id));
+    await withTenant(this.deps.db, { organizationId: ref.organizationId, userId: ref.userId }, (tx) =>
+      recordActivity(tx, {
+        organizationId: ref.organizationId,
+        actorUserId: ref.userId,
+        action: 'auth.password_changed',
+        entityType: 'user',
+        entityId: ref.userId,
+        ...client,
+      }),
+    );
   }
 
   // ----------------------------------------------------------------- refresh

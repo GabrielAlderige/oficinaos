@@ -47,6 +47,19 @@ const interval = z
 /** {"mon": [["08:00","12:00"],["13:00","18:00"]], ...}. Dia ausente = fechado. */
 export const businessHoursSchema = z.partialRecord(z.enum(WEEKDAYS), z.array(interval).max(3));
 
+/**
+ * O horário que a oficina vê antes de configurar o dela: o comum no Brasil.
+ * Antes vinha tudo "Fechado", o que parecia dado errado (relatório de testes).
+ */
+export const DEFAULT_BUSINESS_HOURS: z.infer<typeof businessHoursSchema> = {
+  mon: [['08:00', '18:00']],
+  tue: [['08:00', '18:00']],
+  wed: [['08:00', '18:00']],
+  thu: [['08:00', '18:00']],
+  fri: [['08:00', '18:00']],
+  sat: [['08:00', '12:00']],
+};
+
 export const addressSchema = z.object({
   zip: z.string().trim().refine((v) => v === '' || /^\d{5}-?\d{3}$/.test(v), 'CEP inválido'),
   street: optionalText(160),
@@ -56,6 +69,12 @@ export const addressSchema = z.object({
   city: optionalText(80),
   state: z.string().refine((v) => v === '' || (BRAZIL_STATES as readonly string[]).includes(v), 'UF inválida'),
 });
+
+/** PNG, JPEG ou WebP em base64, até ~150 KB: o navegador reduz antes de mandar. */
+export const logoDataUrlSchema = z
+  .string()
+  .max(200_000, 'Imagem grande demais: use uma de até 150 KB')
+  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Use uma imagem PNG, JPG ou WebP');
 
 export const organizationFormSchema = z.object({
   name: z.string().trim().min(2, 'Informe o nome da oficina').max(120),
@@ -67,6 +86,8 @@ export const organizationFormSchema = z.object({
   address: addressSchema,
   timezone: z.enum(timezoneKeys),
   businessHours: businessHoursSchema,
+  /** null tira o logo; a imagem chega reduzida pelo navegador */
+  logoDataUrl: logoDataUrlSchema.nullable().optional(),
 });
 
 /** PATCH aceita qualquer subconjunto do formulário. */
@@ -93,6 +114,7 @@ export const organizationSchema = z.object({
   address: addressOutSchema,
   timezone: z.string(),
   businessHours: businessHoursSchema,
+  logoDataUrl: z.string().nullable(),
   createdAt: z.string(),
 });
 
@@ -138,6 +160,15 @@ export const organizationSettingsSchema = z.object({
    * `work_orders:discount_unlimited` — na prática, o atendente (§7).
    */
   discountLimitBps: z.number().int().min(0).max(10_000),
+  /**
+   * Taxa da maquininha, em basis points (relatório de testes, 27/11). O
+   * cartão entrava inteiro no caixa e o lucro do mês saía maior do que é.
+   * Com taxa, cada pagamento no cartão lança sozinho a despesa da taxa.
+   * Zero = não lança nada.
+   */
+  debitFeeBps: z.number().int().min(0).max(2_000),
+  creditFeeBps: z.number().int().min(0).max(2_000),
+  creditInstallmentFeeBps: z.number().int().min(0).max(3_000),
 });
 
 export const DEFAULT_ORGANIZATION_SETTINGS: z.infer<typeof organizationSettingsSchema> = {
@@ -150,6 +181,9 @@ export const DEFAULT_ORGANIZATION_SETTINGS: z.infer<typeof organizationSettingsS
   pixCity: '',
   requireDeliverySignature: false,
   discountLimitBps: 1000,
+  debitFeeBps: 0,
+  creditFeeBps: 0,
+  creditInstallmentFeeBps: 0,
 };
 
 export const updateOrganizationSettingsSchema = organizationSettingsSchema.partial();

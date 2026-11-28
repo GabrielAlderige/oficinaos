@@ -1,4 +1,4 @@
-import { ErrorCode, isEditable, WORK_ORDER_STATUS_LABELS } from '@oficinaos/shared';
+import { areItemsEditable, ErrorCode, isEditable, WORK_ORDER_STATUS_LABELS } from '@oficinaos/shared';
 import { AppError, notFound } from '../../core/errors';
 import type { Tx } from '../../db/tenant';
 import * as repo from './work-orders.repository';
@@ -38,4 +38,20 @@ export async function lockEditableWorkOrder(tx: Tx, organizationId: string, id: 
   }
   if (version !== undefined && version !== order.version) throw versionConflict();
   return order;
+}
+
+/**
+ * Itens, preço e desconto: além de a OS estar aberta, o serviço não pode estar
+ * finalizado. A conta a receber e a baixa do estoque nasceram na finalização;
+ * quem precisa corrigir reabre a OS e o histórico mostra que reabriu.
+ */
+export function assertItemsEditable(order: { status: Parameters<typeof areItemsEditable>[0] }) {
+  if (!areItemsEditable(order.status)) {
+    throw new AppError(
+      409,
+      ErrorCode.WORK_ORDER_NOT_EDITABLE,
+      'Serviço finalizado',
+      'O serviço já foi finalizado e a conta já foi gerada. Para mudar itens, preço ou desconto, reabra a OS.',
+    );
+  }
 }

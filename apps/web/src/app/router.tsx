@@ -254,6 +254,11 @@ export const router = createBrowserRouter([
                 handle: { crumb: 'Conversas', wide: true },
               },
               {
+                path: 'relatorios',
+                lazy: page(() => import('../features/reports/ReportsDialog'), 'ReportsPage'),
+                handle: { crumb: 'Relatórios' },
+              },
+              {
                 path: 'notas',
                 lazy: page(() => import('../features/invoices/InvoicesPage'), 'InvoicesPage'),
                 handle: { crumb: 'Notas fiscais' },
@@ -267,6 +272,11 @@ export const router = createBrowserRouter([
                     path: 'receber',
                     lazy: page(() => import('../features/finance/FinancePage'), 'ReceivablesPage'),
                     handle: { crumb: 'A receber' },
+                  },
+                  {
+                    path: 'pagar',
+                    lazy: page(() => import('../features/finance/FinancePage'), 'PayablesPage'),
+                    handle: { crumb: 'A pagar' },
                   },
                   {
                     path: 'caixa',

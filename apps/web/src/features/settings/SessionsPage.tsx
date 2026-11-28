@@ -5,12 +5,16 @@ import { Alert, Badge, Card, CardHeader, Skeleton } from '../../components/ui/di
 import { errorMessage } from '../../lib/errors';
 import { describeUserAgent, formatRelative } from '../../lib/format';
 import { useRevokeSession, useSessions } from './api';
+import { ChangePasswordCard, TwoFactorCard } from './SecurityCards';
 
 export function SessionsPage() {
   const sessions = useSessions();
   const revoke = useRevokeSession();
 
-  return (
+ return (
+    <div className="space-y-6">
+    <ChangePasswordCard />
+    <TwoFactorCard />
     <Card>
       <CardHeader title="Sessões ativas" description="Aparelhos conectados à sua conta. Encerre os que você não reconhece." />
       {sessions.isPending ? (
@@ -65,5 +69,6 @@ export function SessionsPage() {
         </ul>
       )}
     </Card>
+    </div>
   );
 }

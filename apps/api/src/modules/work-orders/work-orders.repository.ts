@@ -457,7 +457,11 @@ export async function setItemsApproval(
   if (!itemIds.length) return;
   await tx
     .update(workOrderItems)
-    .set({ approvalStatus })
+    .set(
+      approvalStatus === 'APPROVED'
+        ? { approvalStatus, approvedTotalCents: sql`${workOrderItems.totalCents}` }
+        : { approvalStatus },
+    )
     .where(and(eq(workOrderItems.organizationId, organizationId), inArray(workOrderItems.id, itemIds)));
 }
 
@@ -517,4 +521,11 @@ export async function findPartForItem(tx: Tx, organizationId: string, partId: st
     .where(and(eq(parts.organizationId, organizationId), eq(parts.id, partId)))
     .limit(1);
   return row;
+}
+
+/** Nomes de pessoas da equipe, para o histórico falar "Carlos" e não um id. */
+export async function userNames(tx: Tx, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
+  return new Map(rows.map((row) => [row.id, row.name]));
 }

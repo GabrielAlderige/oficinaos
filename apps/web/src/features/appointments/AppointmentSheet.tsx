@@ -15,7 +15,8 @@ import { Button } from '../../components/ui/button';
 import { Alert, Badge } from '../../components/ui/display';
 import { Field } from '../../components/ui/field';
 import { Input, Textarea } from '../../components/ui/input';
-import { Sheet } from '../../components/ui/overlays';
+import { SidePanel } from '../../components/ui/overlays';
+import { ApiError } from '../../lib/api-client';
 import { errorMessage } from '../../lib/errors';
 import { useCan, useMe } from '../../lib/session';
 import { useVehicles } from '../vehicles/api';
@@ -50,11 +51,11 @@ export function AppointmentSheet({
   onReschedule: (appointment: Appointment) => void;
 }) {
   return (
-    <Sheet open={Boolean(appointment)} onOpenChange={onOpenChange} title={appointment?.title ?? ''}>
+    <SidePanel open={Boolean(appointment)} onOpenChange={onOpenChange} title={appointment?.title || 'Agendamento'}>
       {appointment && (
         <Ficha appointment={appointment} onOpenChange={onOpenChange} onReschedule={onReschedule} />
       )}
-    </Sheet>
+    </SidePanel>
   );
 }
 
@@ -78,6 +79,12 @@ function Ficha({
   const [veiculoEscolhido, setVeiculoEscolhido] = useState('');
   const [km, setKm] = useState('');
   const veiculos = useVehicles({ q: '', page: 1, customerId: appointment.customerId });
+  const [avisoKm, setAvisoKm] = useState<string | null>(null);
+  const [confirmaKm, setConfirmaKm] = useState(false);
+  const listaDeVeiculos = veiculos.data?.data ?? [];
+  // cliente com um carro só: ele já vem escolhido
+  const veiculoId = appointment.vehicleId ?? (veiculoEscolhido || (listaDeVeiculos.length === 1 ? listaDeVeiculos[0]!.id : ''));
+  const ultimoKm = listaDeVeiculos.find((veiculo) => veiculo.id === veiculoId)?.odometerKm ?? null;
 
   const timezone = organization.timezone;
   const inicio = new Date(appointment.startsAt);
@@ -103,13 +110,18 @@ function Ficha({
     try {
       const ordem = await checkIn.mutateAsync({
         id: appointment.id,
-        vehicleId: appointment.vehicleId ?? veiculoEscolhido ?? null,
+        vehicleId: veiculoId || null,
         odometerKm: km.replace(/\D/g, '') ? Number(km.replace(/\D/g, '')) : null,
+        confirmOdometerDecrease: confirmaKm,
       });
       onOpenChange(false);
       toast.success(`OS ${ordem.number} aberta.`);
       void navigate(`/ordens/${ordem.number}`);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'ODOMETER_DECREASE') {
+        setAvisoKm(err.problem?.detail ?? 'Quilometragem menor que a última registrada.');
+        return;
+      }
       toast.error(errorMessage(err));
     }
   }
@@ -168,7 +180,7 @@ function Ficha({
               <select
                 id="checkin-veiculo"
                 className="h-9 w-full rounded-md border border-border bg-surface px-3 text-sm"
-                value={veiculoEscolhido}
+                value={veiculoId}
                 onChange={(event) => setVeiculoEscolhido(event.target.value)}
               >
                 <option value="">Escolha o veículo</option>
@@ -181,19 +193,39 @@ function Ficha({
               </select>
             </Field>
           )}
-          <Field label="Quilometragem" htmlFor="checkin-km">
+          <Field
+            label="Quilometragem"
+            htmlFor="checkin-km"
+            error={avisoKm && !confirmaKm ? avisoKm : undefined}
+            hint={ultimoKm ? `Último registro: ${ultimoKm.toLocaleString('pt-BR')} km` : undefined}
+          >
             <Input
               id="checkin-km"
               inputMode="numeric"
-              placeholder="48000"
+              placeholder={ultimoKm ? String(ultimoKm) : 'Olhe no painel'}
               value={km}
-              onChange={(event) => setKm(event.target.value)}
+              onChange={(event) => {
+                setKm(event.target.value);
+                setAvisoKm(null);
+                setConfirmaKm(false);
+              }}
             />
           </Field>
+          {avisoKm && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4"
+                checked={confirmaKm}
+                onChange={(event) => setConfirmaKm(event.target.checked)}
+              />
+              Está certo, corrigir mesmo assim
+            </label>
+          )}
           <Button
             className="w-full"
             loading={checkIn.isPending}
-            disabled={!appointment.vehicleId && !veiculoEscolhido}
+            disabled={!veiculoId}
             onClick={() => void entrar()}
           >
             Fazer check-in e abrir OS

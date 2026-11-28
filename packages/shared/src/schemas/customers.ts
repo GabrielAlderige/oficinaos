@@ -12,7 +12,9 @@ import { addressOutSchema, addressSchema } from './organization';
 const customerFields = {
   type: z.enum(CUSTOMER_TYPES),
   name: z.string().trim().min(2, 'Informe o nome').max(160, 'Use no máximo 160 caracteres'),
-  document: optionalDocumentSchema,
+  // a checagem mora em documentMatchesType: com o refine aqui, a pessoa física
+  // com CPF errado lia "CNPJ ou CPF inválido" e não a mensagem do tipo dela
+  document: z.string().trim(),
   phone: optionalPhoneSchema,
   whatsapp: optionalPhoneSchema,
   email: optionalEmailSchema,
@@ -24,12 +26,18 @@ const customerFields = {
 
 /** Pessoa física com CPF, empresa com CNPJ. */
 function documentMatchesType(value: { type?: string; document?: string }, ctx: z.RefinementCtx) {
-  if (!value.document || !value.type) return;
+  if (!value.document) return;
+  if (!value.type) {
+    if (!optionalDocumentSchema.safeParse(value.document).success) {
+      ctx.addIssue({ code: 'custom', path: ['document'], message: 'CPF ou CNPJ inválido: confira os números' });
+    }
+    return;
+  }
   if (value.type === 'PF' && !isValidCpf(value.document)) {
-    ctx.addIssue({ code: 'custom', path: ['document'], message: 'Para pessoa física, informe um CPF válido' });
+    ctx.addIssue({ code: 'custom', path: ['document'], message: 'CPF inválido: confira os números' });
   }
   if (value.type === 'PJ' && !isValidCnpj(value.document)) {
-    ctx.addIssue({ code: 'custom', path: ['document'], message: 'Para empresa, informe um CNPJ válido' });
+    ctx.addIssue({ code: 'custom', path: ['document'], message: 'CNPJ inválido: confira os números' });
   }
 }
 

@@ -17,6 +17,7 @@ import type { Tx } from '../../db/tenant';
 import { withTenant } from '../../db/tenant';
 import * as workOrderRepo from '../work-orders/work-orders.repository';
 import { applyWorkOrderChange } from '../work-orders/totals';
+import { cancelarTaxaDoCartao, lancarTaxaDoCartao } from '../finance/finance.sync';
 import * as repo from './payments.repository';
 
 type RecordInput = z.output<typeof recordPaymentSchema>;
@@ -105,7 +106,7 @@ export class PaymentsService {
         method: input.method,
         amountCents: input.amountCents,
         installments: input.installments,
-        paidAt: input.paidAt ? new Date(input.paidAt) : new Date(),
+        paidAt: input.paidAt ? new Date(Math.min(Date.parse(input.paidAt), Date.now())) : new Date(),
         notes: blankToNull(input.notes) ?? null,
         clientRequestId: input.clientRequestId,
         financialEntryId: link.financialEntryId ?? null,
@@ -113,12 +114,26 @@ export class PaymentsService {
       });
 
       await this.recalcular(tx, auth.organizationId, order, workOrderId);
+      const taxa = await lancarTaxaDoCartao(tx, auth.organizationId, {
+        paymentId: pagamento.id,
+        method: pagamento.method,
+        installments: pagamento.installments,
+        amountCents: pagamento.amountCents,
+        paidAt: pagamento.paidAt,
+        referencia: `OS nº ${order.number}`,
+        userId: auth.userId,
+      });
 
       await workOrderRepo.insertEvent(tx, {
         organizationId: auth.organizationId,
         workOrderId,
         type: 'PAYMENT',
-        data: { method: pagamento.method, amountCents: pagamento.amountCents, installments: pagamento.installments },
+        data: {
+          method: pagamento.method,
+          amountCents: pagamento.amountCents,
+          installments: pagamento.installments,
+          ...(taxa ? { taxaCents: taxa } : {}),
+        },
         actorUserId: auth.userId,
       });
       await recordActivity(tx, {
@@ -161,6 +176,7 @@ export class PaymentsService {
       });
 
       await this.recalcular(tx, auth.organizationId, order, pagamento.workOrderId);
+      await cancelarTaxaDoCartao(tx, auth.organizationId, pagamento.id, auth.userId, 'Pagamento cancelado');
 
       // dinheiro saindo tem de aparecer onde a oficina lê o que aconteceu com o
       // carro: estorno invisível na timeline vira discussão com o cliente depois

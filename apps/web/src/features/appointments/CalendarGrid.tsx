@@ -295,9 +295,16 @@ export function CalendarGrid({
         <div className="min-w-max pb-3">
           <div className="grid border-b border-border bg-surface" style={grade}>
             <div />
-            {colunas.map((coluna) => (
-              <div key={coluna.key} className="border-l border-border px-2 py-2 text-center">
-                <p className="truncate text-sm font-medium">
+            {colunas.map((coluna) => {
+              // o dia de hoje destacado na semana: era só uma linha vermelha fina
+              const ehHoje = coluna.dayKey === dayKey(agora, timezone);
+              return (
+              <div
+                key={coluna.key}
+                aria-current={ehHoje ? 'date' : undefined}
+                className={cn('border-l border-border px-2 py-2 text-center', ehHoje && 'bg-accent-soft')}
+              >
+                <p className={cn('truncate text-sm font-medium', ehHoje && 'text-accent dark:text-accent-bright')}>
                   {coluna.color && (
                     <span
                       className="mr-1.5 inline-block size-2 rounded-full align-middle"
@@ -307,9 +314,14 @@ export function CalendarGrid({
                   )}
                   {coluna.label}
                 </p>
-                {coluna.sublabel && <p className="text-xs text-muted">{coluna.sublabel}</p>}
+                {coluna.sublabel && (
+                  <p className={cn('text-xs', ehHoje ? 'font-medium text-accent dark:text-accent-bright' : 'text-muted')}>
+                    {ehHoje ? `hoje · ${coluna.sublabel}` : coluna.sublabel}
+                  </p>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div ref={corpo} className="grid" style={grade}>

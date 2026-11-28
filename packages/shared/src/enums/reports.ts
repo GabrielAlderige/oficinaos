@@ -69,7 +69,8 @@ export const REPORT_PACKS: readonly ReportPackInfo[] = [
   },
   {
     key: 'estoque',
-    title: 'Estoque',
+    // "Estoque" aparecia duas vezes: aqui e no relatório sozinho
+    title: 'Estoque completo',
     question: 'Quanto há de dinheiro parado, o que falta e o que mais saiu.',
     sections: ['inventory', 'parts'],
   },

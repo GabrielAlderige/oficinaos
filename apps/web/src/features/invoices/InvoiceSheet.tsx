@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { Button } from '../../components/ui/button';
 import { Alert, Badge } from '../../components/ui/display';
 import { Input } from '../../components/ui/input';
-import { ConfirmDialog, Sheet } from '../../components/ui/overlays';
+import { ConfirmDialog, SidePanel } from '../../components/ui/overlays';
 import { errorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import { useCan } from '../../lib/session';
@@ -34,7 +34,7 @@ export function InvoiceSheet({ invoice, onOpenChange }: { invoice: Invoice | nul
   }
 
   return (
-    <Sheet open={Boolean(invoice)} onOpenChange={onOpenChange} title="Nota de serviço">
+    <SidePanel open={Boolean(invoice)} onOpenChange={onOpenChange} title="Nota de serviço">
       {invoice && (
         <div className="space-y-4 text-sm">
           <div className="flex flex-wrap items-center gap-2">
@@ -112,7 +112,7 @@ export function InvoiceSheet({ invoice, onOpenChange }: { invoice: Invoice | nul
         destructive
         onConfirm={() => void confirmarCancelamento()}
       />
-    </Sheet>
+    </SidePanel>
   );
 }
 

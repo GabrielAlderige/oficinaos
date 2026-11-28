@@ -39,6 +39,16 @@ export function useUpdateOrganization() {
   });
 }
 
+/** Só o logo: o resto do formulário da oficina não vai junto. */
+export function useUpdateOrganizationLogo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (logoDataUrl: string | null) =>
+      api<Organization>('/organization', { method: 'PATCH', json: { logoDataUrl } }),
+    onSuccess: (organization) => queryClient.setQueryData(settingsKeys.organization, organization),
+  });
+}
+
 /** Hora técnica e margem padrão: quem monta orçamento lê; quem gerencia a oficina muda. */
 export function useOrganizationSettings() {
   return useQuery({

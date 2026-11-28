@@ -7,6 +7,7 @@ import { AdornedInput, Input } from '../../components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../../components/ui/overlays';
 import { cn } from '../../lib/cn';
 import { SearchInput } from '../../components/ui/list-parts';
+import { useCan } from '../../lib/session';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { useParts, useServices, useServicePackages } from '../catalog/api';
 import { formatQty } from '../catalog/stock';
@@ -59,15 +60,55 @@ function PickerBody({ onPick, onPickPackage, onDone, busy }: {
   const packages = useServicePackages();
   const abas = TABS.filter((option) => option.key !== 'PACKAGE' || Boolean(onPickPackage));
 
+  const podeVerCusto = useCan('parts:view_cost');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
+  const [cost, setCost] = useState('');
+  const [qty, setQty] = useState('1');
   const [isPart, setIsPart] = useState(false);
+  const [doCliente, setDoCliente] = useState(false);
+  const [tentou, setTentou] = useState(false);
+  const [lancados, setLancados] = useState(0);
   const freePrice = parseBRL(price || 'x');
-  const freeInvalid = description.trim().length < 2 || freePrice === null;
+  const freeCost = cost.trim() ? parseBRL(cost) : null;
+  const freeQty = parseQuantity(qty || 'x');
+  // o erro aparece no campo, e só depois da primeira tentativa: antes o botão
+  // ficava cinza e ninguém sabia por quê
+  const erroDescricao = description.trim().length < 2 ? 'Descreva o item (pelo menos 2 letras)' : null;
+  const erroPreco = freePrice === null ? 'Digite o preço em reais, ex.: 150,00' : null;
+  const erroQtd = freeQty === null || freeQty <= 0 ? 'Quantidade maior que zero, ex.: 1 ou 2,5' : null;
+  const erroCusto = cost.trim() && freeCost === null ? 'Digite o custo em reais, ex.: 90,00' : null;
+  const freeInvalid = Boolean(erroDescricao || erroPreco || erroQtd || erroCusto);
 
   async function pick(item: WorkOrderItemInput, label: string) {
     await onPick(item, label);
     onDone();
+  }
+
+  /** "Adicionar e lançar outro": orçar quatro peças avulsas não abre a janela quatro vezes */
+  async function lancarAvulso(continuar: boolean) {
+    setTentou(true);
+    if (freeInvalid) return;
+    const item = {
+      type: isPart ? 'PART' : 'SERVICE',
+      description: description.trim(),
+      quantity: (freeQty ?? 1000) / 1000,
+      unitPriceCents: freePrice ?? 0,
+      ...(isPart && podeVerCusto && freeCost !== null ? { unitCostCents: freeCost } : {}),
+      // peça avulsa não está na prateleira: ou a oficina compra, ou o cliente traz
+      ...(isPart ? { sourcing: doCliente ? 'CUSTOMER_PROVIDED' : 'TO_ORDER' } : {}),
+    } as WorkOrderItemInput;
+    await onPick(item, description.trim());
+    if (!continuar) {
+      onDone();
+      return;
+    }
+    setLancados((n) => n + 1);
+    setDescription('');
+    setPrice('');
+    setCost('');
+    setQty('1');
+    setTentou(false);
   }
 
   return (
@@ -139,17 +180,48 @@ function PickerBody({ onPick, onPickPackage, onDone, busy }: {
             </p>
           </div>
         ) : tab === 'FREE' ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Descrição" htmlFor="free-description" className="sm:col-span-2">
+          <form
+            className="grid gap-4 sm:grid-cols-4"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void lancarAvulso(true);
+            }}
+          >
+            <Field
+              label="Descrição"
+              htmlFor="free-description"
+              className="sm:col-span-4"
+              error={tentou ? (erroDescricao ?? undefined) : undefined}
+            >
               <Input
                 {...fieldA11y('free-description')}
                 autoFocus
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                placeholder="Ex.: retífica do cabeçote (serviço de terceiro)"
+                placeholder="Ex.: jogo de velas, retífica do cabeçote (terceiro)"
               />
             </Field>
-            <Field label="Preço" htmlFor="free-price">
+            <fieldset className="flex flex-wrap gap-x-5 gap-y-2 text-sm sm:col-span-4">
+              <legend className="sr-only">Tipo do item</legend>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="free-type" className="size-4" checked={!isPart} onChange={() => setIsPart(false)} />
+                Serviço (mão de obra)
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="free-type" className="size-4" checked={isPart} onChange={() => setIsPart(true)} />
+                Peça
+              </label>
+            </fieldset>
+            <Field label="Quantidade" htmlFor="free-qty" error={tentou ? (erroQtd ?? undefined) : undefined}>
+              <Input {...fieldA11y('free-qty')} inputMode="decimal" value={qty} onChange={(event) => setQty(event.target.value)} />
+            </Field>
+            <Field
+              label="Preço unitário"
+              htmlFor="free-price"
+              className={isPart && podeVerCusto ? undefined : 'sm:col-span-3'}
+              error={tentou ? (erroPreco ?? undefined) : undefined}
+            >
               <AdornedInput
                 leading="R$"
                 {...fieldA11y('free-price')}
@@ -159,30 +231,49 @@ function PickerBody({ onPick, onPickPackage, onDone, busy }: {
                 placeholder="0,00"
               />
             </Field>
-            <label className="flex items-center gap-2 self-end pb-2 text-sm">
-              <input type="checkbox" className="size-4" checked={isPart} onChange={(event) => setIsPart(event.target.checked)} />
-              É peça (não mão de obra)
-            </label>
-            <div className="sm:col-span-2">
-              <Button
-                disabled={freeInvalid || busy}
-                loading={busy}
-                onClick={() =>
-                  void pick(
-                    {
-                      type: isPart ? 'PART' : 'SERVICE',
-                      description: description.trim(),
-                      unitPriceCents: freePrice ?? 0,
-                    },
-                    description.trim(),
-                  )
+            {isPart && podeVerCusto && (
+              <Field
+                label="Custo unitário"
+                htmlFor="free-cost"
+                className="sm:col-span-2"
+                hint={
+                  freeCost !== null && freePrice
+                    ? `Margem de ${Math.round(((freePrice - freeCost) / freePrice) * 100)}%`
+                    : 'Quanto a oficina paga. Sem custo, o lucro do mês sai maior do que é.'
                 }
+                error={erroCusto ?? undefined}
               >
+                <AdornedInput
+                  leading="R$"
+                  {...fieldA11y('free-cost')}
+                  inputMode="decimal"
+                  value={cost}
+                  onChange={(event) => setCost(event.target.value)}
+                  placeholder="0,00"
+                />
+              </Field>
+            )}
+            {isPart && (
+              <label className="flex items-center gap-2 text-sm sm:col-span-4">
+                <input type="checkbox" className="size-4" checked={doCliente} onChange={(event) => setDoCliente(event.target.checked)} />
+                O cliente trouxe a peça (sem compra)
+              </label>
+            )}
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
+              <Button type="submit" loading={busy} disabled={busy}>
                 <Plus />
-                Adicionar item avulso
+                Adicionar e lançar outro
               </Button>
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => void lancarAvulso(false)}>
+                Adicionar e fechar
+              </Button>
+              {lancados > 0 && (
+                <span className="text-sm text-muted" role="status">
+                  {lancados === 1 ? '1 item lançado' : `${lancados} itens lançados`}
+                </span>
+              )}
             </div>
-          </div>
+          </form>
         ) : (
           <>
             <SearchInput

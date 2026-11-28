@@ -19,6 +19,10 @@ export const ErrorCode = {
   INTERNAL: 'INTERNAL',
   // auth
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  /** a conta tem verificação em duas etapas: falta o código do app */
+  TOTP_REQUIRED: 'TOTP_REQUIRED',
+  /** o código do app (ou de recuperação) não confere */
+  TOTP_INVALID: 'TOTP_INVALID',
   EMAIL_ALREADY_REGISTERED: 'EMAIL_ALREADY_REGISTERED',
   TOKEN_INVALID: 'TOKEN_INVALID',
   ORIGIN_NOT_ALLOWED: 'ORIGIN_NOT_ALLOWED',
@@ -39,6 +43,8 @@ export const ErrorCode = {
   CATEGORY_NAME_TAKEN: 'CATEGORY_NAME_TAKEN',
   STOCK_NOT_TRACKED: 'STOCK_NOT_TRACKED',
   STOCK_NO_CHANGE: 'STOCK_NO_CHANGE',
+  /** a venda deixaria peça com saldo negativo: precisa de confirmação (ou a oficina não permite) */
+  NEGATIVE_STOCK: 'NEGATIVE_STOCK',
   // ordem de serviço
   /** o PATCH veio com uma versão velha: outra pessoa salvou antes */
   WORK_ORDER_VERSION_CONFLICT: 'WORK_ORDER_VERSION_CONFLICT',

@@ -209,8 +209,7 @@ function Conteudo({ dados }: { dados: AutomationsOverview }) {
         </div>
         <p className="flex items-start gap-2 px-5 pb-5 text-xs text-muted">
           <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          O trabalhador acorda de hora em hora e pergunta a cada oficina se já é a hora dela — é assim que uma oficina
-          em Manaus e outra em São Paulo recebem o resumo às 8 da manhã delas.
+          As mensagens saem no horário da sua cidade: o resumo das 8h chega às 8h daqui, mesmo com fuso diferente.
         </p>
       </Card>
     </div>

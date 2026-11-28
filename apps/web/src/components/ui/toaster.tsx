@@ -14,5 +14,6 @@ function subscribe(onChange: () => void) {
 export function Toaster() {
   const { theme } = useTheme();
   const small = useSyncExternalStore(subscribe, () => matchMedia(SMALL_SCREEN).matches, () => false);
-  return <Sonner theme={theme} position={small ? 'bottom-center' : 'top-right'} richColors closeButton />;
+  // embaixo também no computador: em cima à direita o aviso cobria a busca e o sino
+  return <Sonner theme={theme} position={small ? 'bottom-center' : 'bottom-right'} richColors closeButton />;
 }

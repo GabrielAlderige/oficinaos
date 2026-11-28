@@ -94,6 +94,8 @@ export const conflictQuerySchema = z.object({
 export const appointmentCheckInSchema = z.object({
   vehicleId: z.uuid().nullable().default(null),
   odometerKm: z.number().int().min(0).max(9_999_999).nullable().default(null),
+  /** km menor que o último do carro: a mesma confirmação da abertura da OS */
+  confirmOdometerDecrease: z.boolean().optional(),
   complaint: optionalText(2000).default(''),
   promisedAt: isoDateTime.nullable().default(null),
   advisorUserId: z.uuid().nullable().default(null),

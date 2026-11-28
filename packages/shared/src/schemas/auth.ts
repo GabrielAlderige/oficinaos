@@ -20,7 +20,23 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Informe a senha').max(128),
   /** oficina preferida, para quem participa de mais de uma */
   organizationId: z.uuid().optional(),
+  /** código do app autenticador (6 dígitos) ou de recuperação, para quem ligou a verificação em duas etapas */
+  totpCode: z.string().trim().max(20).optional(),
 });
+
+/** Troca de senha logado: pede a atual, como todo lugar sério. */
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Informe a senha atual').max(128),
+  newPassword: passwordSchema,
+});
+
+export const totpStatusSchema = z.object({ enabled: z.boolean(), enabledAt: z.string().nullable(), recoveryLeft: z.number().int() });
+export const totpSetupSchema = z.object({ secret: z.string(), otpauthUrl: z.string() });
+export const totpCodeSchema = z.object({ code: z.string().trim().min(6).max(20) });
+export const totpDisableSchema = z.object({ password: z.string().min(1, 'Informe a senha').max(128) });
+export const totpRecoveryCodesSchema = z.object({ recoveryCodes: z.array(z.string()) });
+export type TotpStatus = z.infer<typeof totpStatusSchema>;
+export type TotpSetup = z.infer<typeof totpSetupSchema>;
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });
 

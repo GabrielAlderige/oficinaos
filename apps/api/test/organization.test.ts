@@ -17,6 +17,29 @@ describe('dados da oficina', () => {
   const patch = (token: string, payload: Record<string, unknown>) =>
     t.app.inject({ method: 'PATCH', url: '/api/v1/organization', headers: bearer(token), payload });
 
+  it('o logo entra como imagem pequena, sai no orçamento e pode ser removido', async () => {
+    const owner = await signup(t.app);
+    // 1×1 px PNG transparente
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    const salvo = await patch(owner.accessToken, { logoDataUrl: png });
+    expect(salvo.statusCode, salvo.body).toBe(200);
+    expect(salvo.json().logoDataUrl).toBe(png);
+
+    const svg = await patch(owner.accessToken, { logoDataUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' });
+    expect(svg.statusCode, 'svg pode carregar script: fica de fora').toBe(400);
+
+    const removido = await patch(owner.accessToken, { logoDataUrl: null });
+    expect(removido.json().logoDataUrl).toBeNull();
+  });
+
+  it('sem horário configurado, a oficina vê o horário comum em vez de tudo fechado', async () => {
+    const owner = await signup(t.app);
+    const res = await t.app.inject({ method: 'GET', url: '/api/v1/organization', headers: bearer(owner.accessToken) });
+    expect(res.json().businessHours.mon).toEqual([['08:00', '18:00']]);
+    expect(res.json().businessHours.sun).toBeUndefined();
+  });
+
   it('dono atualiza; os dados saem normalizados e a mudança fica auditada', async () => {
     const owner = await signup(t.app);
     const res = await patch(owner.accessToken, {

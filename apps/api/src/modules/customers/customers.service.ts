@@ -80,10 +80,10 @@ function toDto(row: repo.CustomerRow, vehicleCount: number, visible: boolean): C
 function assertDocumentMatchesType(type: string, document: string | null) {
   if (!document) return;
   if (type === 'PF' && !isValidCpf(document)) {
-    throw validationFailed([{ path: 'body.document', message: 'Para pessoa física, informe um CPF válido' }]);
+    throw validationFailed([{ path: 'body.document', message: 'CPF inválido: confira os números' }]);
   }
   if (type === 'PJ' && !isValidCnpj(document)) {
-    throw validationFailed([{ path: 'body.document', message: 'Para empresa, informe um CNPJ válido' }]);
+    throw validationFailed([{ path: 'body.document', message: 'CNPJ inválido: confira os números' }]);
   }
 }
 

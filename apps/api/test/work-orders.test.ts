@@ -228,17 +228,35 @@ describe('ordem de serviço', () => {
     const withSubtotal = async (s: TestSession = owner): Promise<TestWorkOrder> =>
       createWorkOrder(t.app, s, { ...base(), items: [{ type: 'SERVICE', serviceId, unitPriceCents: 100000 }] });
 
-    it('percentual e valor, com o desconto travado no subtotal', async () => {
+    it('percentual e valor; desconto maior que o total é recusado, não zera a OS', async () => {
       const os = await withSubtotal();
       const percent = await patch(`/api/v1/work-orders/${os.id}`, { version: os.version, discountMode: 'PERCENT', discountValue: 1000 });
       expect(percent.json().totals).toMatchObject({ discountCents: 10000, totalCents: 90000 });
 
+      // "150%" e R$ 5.000 numa OS de R$ 1.000 eram aceitos e a OS ia a zero sem aviso
       const exagerado = await patch(`/api/v1/work-orders/${os.id}`, {
         version: percent.json().version,
         discountMode: 'AMOUNT',
         discountValue: 500000,
       });
-      expect(exagerado.json().totals).toMatchObject({ discountCents: 100000, totalCents: 0 });
+      expect(exagerado.statusCode).toBe(400);
+      expect(exagerado.body).toContain('passa do total');
+      const centoECinquenta = await patch(`/api/v1/work-orders/${os.id}`, {
+        version: percent.json().version,
+        discountMode: 'PERCENT',
+        discountValue: 15000,
+      });
+      expect(centoECinquenta.statusCode).toBe(400);
+      expect(centoECinquenta.body).toContain('100%');
+    });
+
+    it('desconto do item maior que o próprio item é recusado', async () => {
+      const os = await withSubtotal();
+      const itemId = os.items[0]!.id;
+      const res = await patch(`/api/v1/work-orders/${os.id}/items/${itemId}`, { discountCents: 100001 });
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toContain('passa do valor do item');
+      expect((await patch(`/api/v1/work-orders/${os.id}/items/${itemId}`, { discountCents: 100000 })).statusCode).toBe(200);
     });
 
     it('o desconto sobrevive a qualquer outra edição da OS', async () => {
@@ -548,6 +566,77 @@ describe('ordem de serviço', () => {
       expect((await get(`/api/v1/work-orders/history?vehicleId=${vehicleId}&customerId=${customerId}`)).statusCode).toBe(400);
       const other = await signup(t.app);
       expect((await get(`/api/v1/work-orders/history?vehicleId=${vehicleId}`, other)).json().data).toEqual([]);
+    });
+  });
+
+  describe('relatório de testes de 27/11', () => {
+    const aprovadaEmExecucao = async () => {
+      const os = await createWorkOrder(t.app, owner, {
+        ...base(),
+        items: [{ type: 'SERVICE', serviceId, unitPriceCents: 15000 }],
+      });
+      const aprovada = await post(`/api/v1/work-orders/${os.id}/skip-quote`, {});
+      expect(aprovada.statusCode).toBe(200);
+      return aprovada.json() as TestWorkOrder;
+    };
+
+    it('guarda o valor aprovado do item e mostra quando ele muda depois', async () => {
+      const os = await aprovadaEmExecucao();
+      const itemId = os.items[0]!.id;
+      expect(os.items[0]).toMatchObject({ approvalStatus: 'APPROVED', approvedTotalCents: 15000, totalCents: 15000 });
+
+      const mudou = await patch(`/api/v1/work-orders/${os.id}/items/${itemId}`, { unitPriceCents: 20000 });
+      expect(mudou.statusCode, mudou.body).toBe(200);
+      expect(mudou.json().items[0]).toMatchObject({ approvedTotalCents: 15000, totalCents: 20000 });
+    });
+
+    it('depois de finalizar, itens e desconto só mudam reabrindo a OS', async () => {
+      const os = await aprovadaEmExecucao();
+      const itemId = os.items[0]!.id;
+      expect((await post(`/api/v1/work-orders/${os.id}/start`, {})).statusCode).toBe(200);
+      const fim = await post(`/api/v1/work-orders/${os.id}/complete`, {});
+      expect(fim.statusCode, fim.body).toBe(200);
+
+      expect((await patch(`/api/v1/work-orders/${os.id}/items/${itemId}`, { unitPriceCents: 1 })).statusCode).toBe(409);
+      expect((await post(`/api/v1/work-orders/${os.id}/items`, { type: 'SERVICE', description: 'Extra', unitPriceCents: 100 })).statusCode).toBe(409);
+      const desconto = await patch(`/api/v1/work-orders/${os.id}`, { version: fim.json().version, discountMode: 'PERCENT', discountValue: 1000 });
+      expect(desconto.statusCode).toBe(409);
+      // diagnóstico continua aberto até a entrega
+      const texto = await patch(`/api/v1/work-orders/${os.id}`, { version: fim.json().version, diagnosis: 'Velas gastas' });
+      expect(texto.statusCode, texto.body).toBe(200);
+
+      expect((await post(`/api/v1/work-orders/${os.id}/reopen`, {})).statusCode).toBe(200);
+      expect((await patch(`/api/v1/work-orders/${os.id}/items/${itemId}`, { unitPriceCents: 16000 })).statusCode).toBe(200);
+    });
+
+    it('o cronômetro inicia a execução e para sozinho quando o serviço é finalizado', async () => {
+      const os = await aprovadaEmExecucao();
+      const itemId = os.items[0]!.id;
+      const comecou = await post(`/api/v1/work-orders/${os.id}/items/${itemId}/timer/start`, {});
+      expect(comecou.statusCode, comecou.body).toBe(200);
+      expect(comecou.json().status).toBe('IN_PROGRESS');
+      expect(comecou.json().items[0].timerStartedAt).not.toBeNull();
+
+      const fim = await post(`/api/v1/work-orders/${os.id}/complete`, {});
+      expect(fim.statusCode, fim.body).toBe(200);
+      expect(fim.json().items[0].timerStartedAt).toBeNull();
+      expect(fim.json().items[0].actualMinutes).toBeGreaterThanOrEqual(1);
+      expect((await post(`/api/v1/work-orders/${os.id}/items/${itemId}/timer/start`, {})).statusCode).toBe(422);
+    });
+
+    it('peça avulsa leva custo e entra como "comprar", não como do estoque', async () => {
+      const os = await createWorkOrder(t.app, owner, base());
+      const res = await post(`/api/v1/work-orders/${os.id}/items`, {
+        type: 'PART',
+        description: 'Jogo de velas',
+        quantity: 4,
+        unitPriceCents: 12000,
+        unitCostCents: 7000,
+        sourcing: 'TO_ORDER',
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      const item = res.json().items.find((linha: { description: string }) => linha.description === 'Jogo de velas');
+      expect(item).toMatchObject({ unitCostCents: 7000, sourcing: 'TO_ORDER', totalCents: 48000 });
     });
   });
 });

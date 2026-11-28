@@ -30,7 +30,8 @@ export function ItemTimer({ order, item }: { order: WorkOrder; item: WorkOrderIt
   }, [rodando]);
 
   if (item.type !== 'SERVICE') return null;
-  const encerrada = order.status === 'DELIVERED' || order.status === 'CANCELED';
+  // finalizado também encerra: a API para o cronômetro ao finalizar e só volta reabrindo
+  const encerrada = order.status === 'DELIVERED' || order.status === 'CANCELED' || order.status === 'COMPLETED';
   const total = item.actualMinutes + (item.timerStartedAt ? correndoHa(item.timerStartedAt) : 0);
   void agora; // o estado existe só para redesenhar o tempo em andamento
 

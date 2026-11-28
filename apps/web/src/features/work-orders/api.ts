@@ -283,6 +283,8 @@ export function useEntregar(id: string) {
       fotos: File[];
       odometerKm: number | null;
       notes: string;
+      /** fiado: quando o cliente paga o que falta (AAAA-MM-DD) */
+      balanceDueDate?: string | null;
     }) => {
       const assinatura = input.assinatura ? await enviar.mutateAsync({ file: input.assinatura }) : null;
       const fotos = [];
@@ -293,6 +295,7 @@ export function useEntregar(id: string) {
         photoAttachmentIds: fotos.map((foto) => foto.id),
         odometerKm: input.odometerKm,
         notes: input.notes,
+        balanceDueDate: input.balanceDueDate ?? null,
       });
       // o comprovante entra na lista de inspeções da OS
       void queryClient.invalidateQueries({ queryKey: workOrderKeys.inspections(id) });

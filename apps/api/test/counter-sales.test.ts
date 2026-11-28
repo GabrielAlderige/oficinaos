@@ -129,10 +129,19 @@ describe('venda de balcão', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('vender mais do que tem não trava o balcão, mas avisa do saldo negativo', async () => {
+  it('vender mais do que tem pede confirmação; confirmado, vende e avisa do saldo negativo', async () => {
+    const semConfirmar = await vender({
+      items: [{ partId: lampada, quantity: 3, unitPriceCents: 3_000 }],
+      payment: { kind: 'PAID', method: 'CASH' },
+    });
+    expect(semConfirmar.statusCode).toBe(409);
+    expect(semConfirmar.json().code).toBe('NEGATIVE_STOCK');
+    expect(await saldo(lampada), 'nada saiu da prateleira').toBe(2);
+
     const res = await vender({
       items: [{ partId: lampada, quantity: 3, unitPriceCents: 3_000 }],
       payment: { kind: 'PAID', method: 'CASH' },
+      confirmNegativeStock: true,
     });
     expect(res.statusCode, res.body).toBe(201);
     expect((res.json() as Venda).negativeStock.map((p) => p.name)).toEqual(['Lâmpada H4']);

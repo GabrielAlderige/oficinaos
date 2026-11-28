@@ -40,6 +40,10 @@ describe('catálogo de serviços e configurações de preço', () => {
         pixKey: '',
         pixCity: '',
         discountLimitBps: 1000,
+        // taxa da maquininha nasce zero: sem taxa configurada, nenhuma despesa é inventada
+        debitFeeBps: 0,
+        creditFeeBps: 0,
+        creditInstallmentFeeBps: 0,
         // o link de avaliação do Google (E16) nasce vazio: sem ele, o convite
         // da OS entregue avisa que falta configurar
         googleReviewUrl: '',

@@ -19,7 +19,7 @@ export function AbasDoPosVenda() {
   const [params, setParams] = useSearchParams();
   const aba = params.get('aba') === 'satisfacao' ? 'satisfacao' : 'contatos';
   return (
-    <nav aria-label="Seções do pós-venda" className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+    <nav aria-label="Seções do pós-venda" className="mb-5 flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]">
       {[
         { valor: 'contatos', rotulo: 'Contatos de hoje' },
         { valor: 'satisfacao', rotulo: 'Satisfação' },

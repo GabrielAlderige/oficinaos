@@ -80,10 +80,27 @@ export function QuotePage({ token }: { token: string }) {
        resumo de valores fica escondido justamente na hora de decidir */
     <div className={`min-h-dvh bg-neutral-50 text-neutral-900 ${podeResponder ? 'pb-56' : 'pb-12'}`}>
       <header className="bg-white px-5 py-4 shadow-sm">
-        <p className="text-lg font-bold">{quote.shop.name}</p>
-        {formatPhone(quote.shop.whatsapp ?? quote.shop.phone) && (
-          <p className="text-sm text-neutral-600">{formatPhone(quote.shop.whatsapp ?? quote.shop.phone)}</p>
-        )}
+        <div className="mx-auto flex max-w-xl items-center gap-3">
+          {quote.shop.logoDataUrl && (
+            <img src={quote.shop.logoDataUrl} alt="" className="h-12 w-auto max-w-28 shrink-0 object-contain" />
+          )}
+          <div className="min-w-0">
+            <p className="text-lg font-bold">{quote.shop.name}</p>
+            {formatPhone(quote.shop.whatsapp ?? quote.shop.phone) && (
+              <p className="text-sm text-neutral-600">{formatPhone(quote.shop.whatsapp ?? quote.shop.phone)}</p>
+            )}
+            {(quote.shop.taxId || quote.shop.addressLine) && (
+              <p className="text-xs text-neutral-500">
+                {[
+                  quote.shop.taxId && `${quote.shop.taxId.length > 14 ? 'CNPJ' : 'CPF'} ${quote.shop.taxId}`,
+                  quote.shop.addressLine,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
+          </div>
+        </div>
       </header>
 
       <main className="mx-auto max-w-xl px-5">
@@ -107,6 +124,29 @@ export function QuotePage({ token }: { token: string }) {
           <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm whitespace-pre-line text-amber-900">{quote.message}</p>
         )}
 
+        {(quote.complaint || quote.diagnosis || quote.notes) && (
+          <section className="mt-4 space-y-3 rounded-xl bg-white p-4 text-sm shadow-sm">
+            {quote.complaint && (
+              <div>
+                <p className="font-semibold">O que você relatou</p>
+                <p className="whitespace-pre-line text-neutral-700">{quote.complaint}</p>
+              </div>
+            )}
+            {quote.diagnosis && (
+              <div>
+                <p className="font-semibold">O que a oficina encontrou</p>
+                <p className="whitespace-pre-line text-neutral-700">{quote.diagnosis}</p>
+              </div>
+            )}
+            {quote.notes && (
+              <div>
+                <p className="font-semibold">Observações</p>
+                <p className="whitespace-pre-line text-neutral-700">{quote.notes}</p>
+              </div>
+            )}
+          </section>
+        )}
+
         {decidido && <Resultado quote={quote} />}
         {expirado && (
           <Aviso titulo="Este orçamento venceu">
@@ -126,7 +166,10 @@ export function QuotePage({ token }: { token: string }) {
         )}
 
         {recomendados.length > 0 && (
-          <Grupo titulo="Recomendados" descricao="Pode deixar para depois. Desmarque o que não quiser agora.">
+          <Grupo
+            titulo="Recomendados"
+            descricao={podeResponder ? 'Pode deixar para depois. Desmarque o que não quiser agora.' : 'Itens que a oficina recomendou.'}
+          >
             {recomendados.map((item) => (
               <Item
                 key={item.id}

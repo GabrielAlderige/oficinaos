@@ -95,7 +95,15 @@ export function useAppointmentAction() {
 export function useCheckIn() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; vehicleId?: string | null; odometerKm?: number | null }) =>
+    mutationFn: ({
+      id,
+      ...body
+    }: {
+      id: string;
+      vehicleId?: string | null;
+      odometerKm?: number | null;
+      confirmOdometerDecrease?: boolean;
+    }) =>
       api<WorkOrder>(`/appointments/${id}/check-in`, { method: 'POST', json: body }),
     onSuccess: (order) => {
       void queryClient.invalidateQueries({ queryKey: appointmentKeys.all });

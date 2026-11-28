@@ -167,6 +167,8 @@ export const WORK_ORDER_EVENT_TYPES = [
   'PART_RETURNED',
   'INVOICE_ISSUED',
   'INVOICE_CANCELED',
+  /** desconto, acréscimo, previsão, mecânico, km, garantia: com o antes e o depois */
+  'DETAILS_CHANGED',
 ] as const;
 export type WorkOrderEventType = (typeof WORK_ORDER_EVENT_TYPES)[number];
 export const WORK_ORDER_EVENT_TYPE_LABELS: Record<WorkOrderEventType, string> = {
@@ -193,6 +195,7 @@ export const WORK_ORDER_EVENT_TYPE_LABELS: Record<WorkOrderEventType, string> = 
   PART_RETURNED: 'Peça devolvida ao estoque',
   INVOICE_ISSUED: 'Nota fiscal emitida',
   INVOICE_CANCELED: 'Nota fiscal cancelada',
+  DETAILS_CHANGED: 'Dados da OS alterados',
 };
 
 /** Quem gerou o evento: a equipe, o cliente na página pública (E6) ou o sistema. */

@@ -15,11 +15,11 @@ import {
   type WorkOrderAction,
   type WorkOrderStatus,
 } from '@oficinaos/shared';
-import { Ban, Link2, MessageCircle, MoreHorizontal, Smile, Star } from 'lucide-react';
+import { Ban, Camera, Link2, MessageCircle, MoreHorizontal, Smile, Star } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/button';
-import { Alert, Badge } from '../../components/ui/display';
+import { Badge } from '../../components/ui/display';
 import { Field, fieldA11y } from '../../components/ui/field';
 import { Input } from '../../components/ui/input';
 import {
@@ -35,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/overlays';
 import { cn } from '../../lib/cn';
+import { ApiError } from '../../lib/api-client';
 import { errorMessage } from '../../lib/errors';
 import { useMe } from '../../lib/session';
 import { useInviteReview, useSurveyInvite } from '../aftersales/api';
@@ -168,8 +169,12 @@ ${publicUrl}`);
   return (
     <>
       <div className="flex flex-wrap gap-2">
+        {/* o próximo passo vem sempre primeiro: antes "Finalizar serviço"
+            aparecia à direita de "Aguardando peça" e o botão principal
+            mudava de lugar a cada etapa */}
         {actions
           .filter(({ action }) => action !== 'cancel')
+          .sort((a, b) => Number(b.action === proxima?.action) - Number(a.action === proxima?.action))
           .map(({ action, label }) => (
             <Button
               key={action}
@@ -259,7 +264,22 @@ ${publicUrl}`);
         description={
           <>
             As peças aprovadas <strong>saem do estoque</strong> agora, e a OS vira conta a receber no financeiro.
-            <span className="mt-2 block">O carro ainda não é entregue: isso é o próximo passo.</span>
+            {order.items.some((item) => item.timerStartedAt) && (
+              <span className="mt-2 block font-medium text-foreground">
+                O cronômetro de{' '}
+                {order.items
+                  .filter((item) => item.timerStartedAt)
+                  .map((item) => item.description)
+                  .join(', ')}{' '}
+                ainda está correndo: ele para agora, junto com a finalização.
+              </span>
+            )}
+            {order.items.some((item) => item.approvalStatus === 'DRAFT' || item.approvalStatus === 'PENDING') && (
+              <span className="mt-2 block font-medium text-foreground">
+                Há itens que o cliente ainda não aprovou: eles não entram na conta.
+              </span>
+            )}
+            <span className="mt-2 block">Depois de finalizar, itens e preços só mudam reabrindo a OS. O carro ainda não é entregue: isso é o próximo passo.</span>
           </>
         }
         confirmLabel="Finalizar serviço"
@@ -288,14 +308,16 @@ ${publicUrl}`);
 export function WorkOrderProgress({ order }: { order: WorkOrder }) {
   const atual = stepIndex(order.status);
   const cancelada = order.status === 'CANCELED';
+  // entregue é o fim: todas as etapas ficam verdes, nenhuma "em andamento"
+  const terminou = order.status === 'DELIVERED';
 
   return (
     <div className="mb-4 rounded-lg border border-border bg-surface px-4 py-3">
       {!cancelada && (
         <ol className="flex flex-wrap items-center gap-x-2 gap-y-1" aria-label="Etapas da OS">
           {WORK_ORDER_STEPS.map((etapa, indice) => {
-            const passou = indice < atual;
-            const aqui = indice === atual;
+            const passou = indice < atual || terminou;
+            const aqui = indice === atual && !terminou;
             return (
               <li key={etapa} className="flex items-center gap-2">
                 <span
@@ -346,7 +368,10 @@ function DeliverDialog({ open, onOpenChange, order, onEntregue }: {
   const [quemRecebeu, setQuemRecebeu] = useState('');
   const [fotos, setFotos] = useState<File[]>([]);
   const [km, setKm] = useState('');
+  const [erroKm, setErroKm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [vencimento, setVencimento] = useState('');
+  const entradaFotos = useRef<HTMLInputElement>(null);
 
   const falta = saldoCents(order.totals);
   const exigeAssinatura = settings.data?.requireDeliverySignature ?? false;
@@ -360,6 +385,7 @@ function DeliverDialog({ open, onOpenChange, order, onEntregue }: {
         fotos,
         odometerKm: km.trim() ? Number(km.replace(/\D/g, '')) || null : null,
         notes: '',
+        balanceDueDate: falta > 0 && vencimento ? vencimento : null,
       });
       onEntregue(atualizada.number);
       onOpenChange(false);
@@ -368,6 +394,12 @@ function DeliverDialog({ open, onOpenChange, order, onEntregue }: {
       setFotos([]);
       setKm('');
     } catch (err) {
+      // o km errado aparece no campo, não num aviso que some no canto
+      if (err instanceof ApiError && err.code === 'ODOMETER_DECREASE') {
+        setErroKm(err.problem?.detail ?? 'Na saída o km não pode ser menor que o da entrada.');
+        document.getElementById('entrega-km')?.focus();
+        return;
+      }
       toast.error(errorMessage(err));
     } finally {
       setBusy(false);
@@ -384,9 +416,25 @@ function DeliverDialog({ open, onOpenChange, order, onEntregue }: {
 
         <div className="space-y-4">
           {falta > 0 && (
-            <Alert variant="warning">
-              Falta receber <strong>{formatBRL(falta)}</strong>. A entrega fica registrada assim mesmo.
-            </Alert>
+            <div className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-3">
+              <p className="text-sm">
+                Falta receber <strong>{formatBRL(falta)}</strong>. O carro pode sair assim: o que falta fica como conta
+                a receber, no nome do cliente.
+              </p>
+              <Field
+                label="Quando o cliente paga o que falta"
+                htmlFor="entrega-vencimento"
+                hint={vencimento ? 'Vira o vencimento da conta a receber.' : 'Vazio: vence hoje.'}
+              >
+                <Input
+                  {...fieldA11y('entrega-vencimento', undefined, true)}
+                  type="date"
+                  className="w-48"
+                  value={vencimento}
+                  onChange={(evento) => setVencimento(evento.target.value)}
+                />
+              </Field>
+            </div>
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -398,13 +446,25 @@ function DeliverDialog({ open, onOpenChange, order, onEntregue }: {
                 placeholder="Ex.: Maria Pereira"
               />
             </Field>
-            <Field label="Km na saída" htmlFor="entrega-km" hint="Opcional. Vira o km atual do carro.">
+            <Field
+              label="Km na saída"
+              htmlFor="entrega-km"
+              error={erroKm ?? undefined}
+              hint={
+                order.odometerKm
+                  ? `Opcional. Na entrada: ${order.odometerKm.toLocaleString('pt-BR')} km.`
+                  : 'Opcional. Vira o km atual do carro.'
+              }
+            >
               <Input
-                {...fieldA11y('entrega-km', undefined, true)}
+                {...fieldA11y('entrega-km', erroKm ?? undefined, true)}
                 inputMode="numeric"
                 value={km}
-                onChange={(evento) => setKm(evento.target.value)}
-                placeholder="Ex.: 51200"
+                onChange={(evento) => {
+                  setKm(evento.target.value);
+                  setErroKm(null);
+                }}
+                placeholder={order.odometerKm ? String(order.odometerKm) : 'Ex.: 51200'}
               />
             </Field>
           </div>
@@ -419,14 +479,23 @@ function DeliverDialog({ open, onOpenChange, order, onEntregue }: {
 
           <div>
             <p className="mb-2 text-sm font-medium">Fotos do carro saindo</p>
+            {/* o seletor do navegador ("Escolher arquivos") fica escondido atrás de um botão do painel */}
             <input
+              ref={entradaFotos}
               type="file"
               accept="image/*"
               multiple
               aria-label="Fotos do carro na entrega"
-              className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-surface-muted file:px-3 file:py-1.5 file:text-sm"
-              onChange={(evento) => setFotos([...fotos, ...Array.from(evento.target.files ?? [])].slice(0, 12))}
+              className="sr-only"
+              onChange={(evento) => {
+                setFotos([...fotos, ...Array.from(evento.target.files ?? [])].slice(0, 12));
+                evento.target.value = '';
+              }}
             />
+            <Button type="button" variant="secondary" size="sm" onClick={() => entradaFotos.current?.click()}>
+              <Camera />
+              {fotos.length ? 'Adicionar mais fotos' : 'Tirar ou escolher fotos'}
+            </Button>
             {fotos.length > 0 && (
               <ul className="mt-2 space-y-1">
                 {fotos.map((foto, indice) => (

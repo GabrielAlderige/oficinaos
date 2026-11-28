@@ -158,6 +158,9 @@ describe('orçamento e aprovação', () => {
       // o que o cliente não precisa ver para decidir, não sai da API
       expect(JSON.stringify(publico)).not.toContain('unitCostCents');
       expect(JSON.stringify(publico)).not.toContain('document');
+      // a oficina se identifica (CNPJ, endereço): o documento é dela, não do cliente
+      expect(publico.shop).toHaveProperty('taxId');
+      expect(publico.shop).toHaveProperty('addressLine');
 
       const naOficina = (await get(`/api/v1/quotes/${quote.id}`)).json();
       expect(naOficina.viewCount).toBe(1);

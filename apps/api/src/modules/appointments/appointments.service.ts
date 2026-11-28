@@ -344,6 +344,7 @@ export class AppointmentsService {
           vehicleId,
           appointmentId: atual.id,
           odometerKm: input.odometerKm,
+          confirmOdometerDecrease: input.confirmOdometerDecrease,
           complaint: input.complaint || atual.notes || '',
           promisedAt: input.promisedAt,
           advisorUserId: input.advisorUserId,

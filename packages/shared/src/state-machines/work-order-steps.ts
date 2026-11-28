@@ -17,7 +17,8 @@ export const WORK_ORDER_STEPS = ['ABERTURA', 'ORCAMENTO', 'EXECUCAO', 'ENTREGA']
 export type WorkOrderStep = (typeof WORK_ORDER_STEPS)[number];
 
 export const WORK_ORDER_STEP_LABELS: Record<WorkOrderStep, string> = {
-  ABERTURA: 'Abertura',
+  // "Abertura" com a etiqueta "Em diagnóstico" ao lado parecia contradição
+  ABERTURA: 'Diagnóstico',
   ORCAMENTO: 'Orçamento',
   EXECUCAO: 'Execução',
   ENTREGA: 'Entrega',

@@ -35,9 +35,17 @@ import {
 import type { z } from 'zod';
 import { diffChanges, recordActivity } from '../../core/audit';
 import * as billingRepo from '../billing/billing.repository';
-import { cancelWorkOrderEntries, ensureWorkOrderReceivable } from '../finance/finance.sync';
+import { cancelWorkOrderEntries, ensureWorkOrderReceivable, setWorkOrderBalanceDueDate } from '../finance/finance.sync';
 import * as membersRepo from '../members/members.repository';
-import { findRunningTimer, listItemTimers, readItemTimes, readRunningTimer, startTimer, stopTimer } from './timers';
+import {
+  findRunningTimer,
+  listItemTimers,
+  readItemTimes,
+  readRunningTimer,
+  startTimer,
+  stopTimer,
+  stopWorkOrderTimers,
+} from './timers';
 import type { AuthContext, ClientInfo, ServiceDeps } from '../../core/auth-context';
 import { freezeCommissions } from '../../core/commissions';
 import { COUNTER_WORK_ORDER, nextNumber } from '../../core/counters';
@@ -47,6 +55,7 @@ import { assertOdometerNotDecreasing } from '../../core/odometer';
 import { readOrganizationSettings, readTimezone } from '../../core/org-settings';
 import {
   formatBRL,
+  lineGrossCents,
   periodRange,
   saldoCents,
   whatsappLink,
@@ -69,7 +78,7 @@ import type { Tx } from '../../db/tenant';
 import { withTenant } from '../../db/tenant';
 import type { MessagingService } from '../messaging/messaging.service';
 import type { PackagesService } from '../packages/packages.service';
-import { findWorkOrderOrThrow, lockEditableWorkOrder } from './work-orders.guards';
+import { assertItemsEditable, findWorkOrderOrThrow, lockEditableWorkOrder } from './work-orders.guards';
 import * as repo from './work-orders.repository';
 
 type OrderPatch = Partial<typeof workOrders.$inferInsert>;
@@ -321,6 +330,15 @@ export class WorkOrdersService {
     if (vehicle.customerId !== input.customerId) {
       throw validationFailed([{ path: 'body.vehicleId', message: 'Este veículo é de outro cliente' }]);
     }
+    // a mesma regra do check-in e do cadastro do carro: km menor pede confirmação
+    if (input.odometerKm !== null && input.odometerKm !== undefined) {
+      assertOdometerNotDecreasing({
+        previousKm: vehicle.odometerKm,
+        nextKm: input.odometerKm,
+        confirmed: input.confirmOdometerDecrease ?? false,
+        field: 'body.odometerKm',
+      });
+    }
 
     const number = await nextNumber(tx, auth.organizationId, COUNTER_WORK_ORDER);
     const order = await repo.insertWorkOrder(tx, {
@@ -383,10 +401,13 @@ export class WorkOrdersService {
       };
 
       const touchesDiscount = input.discountMode !== undefined || input.discountValue !== undefined;
+      if (touchesDiscount || input.surchargeCents !== undefined) assertItemsEditable(order);
+      if (touchesDiscount) await this.assertDiscountSane(tx, order, patch);
       if (touchesDiscount) await this.assertDiscountAllowed(tx, auth, order, patch);
 
       const changes = diffChanges(order, patch);
       const updated = await this.applyChange(tx, order, patch);
+      await this.registrarDetalhes(tx, auth, order, changes);
       if (Object.keys(changes).length) {
         await recordActivity(tx, {
           organizationId: auth.organizationId,
@@ -416,11 +437,17 @@ export class WorkOrdersService {
     extras: { unitCostCents?: number | null } = {},
   ): Promise<WorkOrder> {
     return withTenant(this.deps.db, auth, async (tx) => {
-      const order = await this.lockEditable(tx, auth, id);
+      const order = await this.lockItemsEditable(tx, auth, id);
       const position = await repo.nextItemPosition(tx, auth.organizationId, id);
       const item = await this.insertItem(tx, auth, id, input, position, extras);
       await this.applyChange(tx, order);
-      await this.itemsChanged(tx, auth, order, { added: item.description }, client);
+      await this.itemsChanged(
+        tx,
+        auth,
+        order,
+        { added: item.description, quantidade: milliToNumber(milli(item.quantity)), totalCents: item.totalCents },
+        client,
+      );
       return this.load(tx, auth, id);
     });
   }
@@ -441,7 +468,7 @@ export class WorkOrdersService {
   ): Promise<WorkOrder> {
     if (!this.packages) throw notFound('Pacotes não estão disponíveis.');
     return withTenant(this.deps.db, auth, async (tx) => {
-      const order = await this.lockEditable(tx, auth, id);
+      const order = await this.lockItemsEditable(tx, auth, id);
 
       if (await repo.findEventByClientRequest(tx, auth.organizationId, id, input.clientRequestId)) {
         return this.load(tx, auth, id);
@@ -488,7 +515,7 @@ export class WorkOrdersService {
     client: ClientInfo,
   ): Promise<WorkOrder> {
     return withTenant(this.deps.db, auth, async (tx) => {
-      const order = await this.lockEditable(tx, auth, id);
+      const order = await this.lockItemsEditable(tx, auth, id);
       const item = await repo.findItem(tx, auth.organizationId, id, itemId);
       if (!item) throw notFound('Item não encontrado.');
       this.assertItemEditable(auth, item.approvalStatus);
@@ -497,12 +524,18 @@ export class WorkOrdersService {
         description: input.description === undefined ? undefined : input.description.trim() || item.description,
         quantity: input.quantity === undefined ? undefined : milliToDecimal(toMilli(input.quantity)),
         unitPriceCents: input.unitPriceCents,
+        unitCostCents: input.unitCostCents !== undefined && canSeeCost(auth) ? input.unitCostCents : undefined,
         discountCents: input.discountCents,
         isOptional: input.isOptional,
         sourcing: input.sourcing,
         mechanicUserId: input.mechanicUserId,
         estimatedMinutes: input.estimatedMinutes,
       };
+      assertItemDiscountFits(
+        input.quantity === undefined ? milli(item.quantity) : toMilli(input.quantity),
+        input.unitPriceCents ?? item.unitPriceCents,
+        input.discountCents ?? item.discountCents,
+      );
       const changes = diffChanges(item, patch);
       if (Object.keys(changes).length) {
         await repo.updateItem(tx, itemId, patch);
@@ -535,7 +568,17 @@ export class WorkOrdersService {
         }
 
         await this.applyChange(tx, order);
-        await this.itemsChanged(tx, auth, order, { changed: item.description }, client, changes);
+        // o histórico diz o quê, de quanto para quanto — sem o custo, que a
+        // timeline mostra para quem não pode ver custo
+        const { unitCostCents: _custo, ...visiveis } = changes;
+        await this.itemsChanged(
+          tx,
+          auth,
+          order,
+          { changed: item.description, mudancas: visiveis, aprovado: item.approvalStatus === 'APPROVED' },
+          client,
+          changes,
+        );
       }
       return this.load(tx, auth, id);
     });
@@ -601,7 +644,7 @@ export class WorkOrdersService {
 
   async removeItem(auth: AuthContext, id: string, itemId: string, client: ClientInfo): Promise<WorkOrder> {
     return withTenant(this.deps.db, auth, async (tx) => {
-      const order = await this.lockEditable(tx, auth, id);
+      const order = await this.lockItemsEditable(tx, auth, id);
       const item = await repo.findItem(tx, auth.organizationId, id, itemId);
       if (!item) throw notFound('Item não encontrado.');
       this.assertItemEditable(auth, item.approvalStatus);
@@ -837,6 +880,7 @@ export class WorkOrdersService {
         nextKm: entrega.odometerKm,
         // o km da SAÍDA nunca pode ser menor: o carro rodou na oficina, não voltou no tempo
         confirmed: false,
+        canConfirm: false,
         field: 'body.odometerKm',
       });
     }
@@ -955,6 +999,11 @@ export class WorkOrdersService {
         await revokeOpenQuotes(tx, auth.organizationId, id, input.reason?.trim() || 'OS cancelada');
       }
 
+      // serviço terminou (ou não vai acontecer): nenhum cronômetro fica correndo
+      if (action === 'complete' || action === 'cancel' || action === 'deliver') {
+        await stopWorkOrderTimers(tx, auth.organizationId, id, now);
+      }
+
       const updated = await this.applyChange(tx, order, patch);
 
       // financeiro (E13): a OS finalizada vira conta a receber; a cancelada
@@ -968,6 +1017,9 @@ export class WorkOrdersService {
       }
       if (action === 'cancel') {
         await cancelWorkOrderEntries(tx, auth.organizationId, id, 'OS cancelada', auth.userId);
+      }
+      if (action === 'deliver' && input.delivery?.balanceDueDate) {
+        await setWorkOrderBalanceDueDate(tx, auth.organizationId, id, input.delivery.balanceDueDate);
       }
 
       await repo.insertEvent(tx, {
@@ -1020,12 +1072,14 @@ export class WorkOrdersService {
     return withTenant(this.deps.db, auth, async (tx) => {
       const order = await repo.lockWorkOrder(tx, auth.organizationId, id);
       if (!order) throw notFound('OS não encontrada.');
-      if (order.status === 'CANCELED' || order.status === 'DELIVERED') {
+      if (order.status === 'CANCELED' || order.status === 'DELIVERED' || order.status === 'COMPLETED') {
         throw new AppError(
           422,
           ErrorCode.INVALID_TRANSITION,
-          'OS encerrada',
-          'Não dá para cronometrar uma OS entregue ou cancelada.',
+          'Serviço encerrado',
+          order.status === 'COMPLETED'
+            ? 'O serviço já foi finalizado. Reabra a OS para voltar a cronometrar.'
+            : 'Não dá para cronometrar uma OS entregue ou cancelada.',
         );
       }
       const item = await repo.findItem(tx, auth.organizationId, id, itemId);
@@ -1048,6 +1102,18 @@ export class WorkOrdersService {
         mechanicUserId: auth.userId,
         startedAt: agora,
       });
+      // OS aprovada e o mecânico pôs a mão no carro: a execução começou, sem
+      // precisar de um segundo botão que ninguém lembra de apertar
+      if (order.status === 'APPROVED' || order.status === 'WAITING_PARTS') {
+        await this.applyChange(tx, order, { status: 'IN_PROGRESS', startedAt: order.startedAt ?? agora });
+        await repo.insertEvent(tx, {
+          organizationId: auth.organizationId,
+          workOrderId: id,
+          type: 'STATUS_CHANGED',
+          data: { from: order.status, to: 'IN_PROGRESS', reason: 'cronômetro iniciado' },
+          actorUserId: auth.userId,
+        });
+      }
       await repo.insertEvent(tx, {
         organizationId: auth.organizationId,
         workOrderId: id,
@@ -1137,6 +1203,13 @@ export class WorkOrdersService {
     return lockEditableWorkOrder(tx, auth.organizationId, id, version);
   }
 
+  /** A OS aberta E com o serviço ainda não finalizado: é o que vale para itens e preço. */
+  private async lockItemsEditable(tx: Tx, auth: AuthContext, id: string, version?: number) {
+    const order = await lockEditableWorkOrder(tx, auth.organizationId, id, version);
+    assertItemsEditable(order);
+    return order;
+  }
+
   private assertItemEditable(auth: AuthContext, approvalStatus: string) {
     if (approvalStatus === 'APPROVED' && !can(auth.role, 'work_orders:edit_approved')) {
       throw new AppError(
@@ -1145,6 +1218,29 @@ export class WorkOrdersService {
         'Item já aprovado',
         'O cliente já aprovou este item. Peça a um gerente para alterar.',
       );
+    }
+  }
+
+  /**
+   * Desconto que passa do total não é desconto, é erro de digitação: "150%"
+   * zerava a OS em silêncio, porque a conta corta no subtotal. Recusar com a
+   * mensagem no campo é o que faz a pessoa ver que digitou errado.
+   */
+  private async assertDiscountSane(tx: Tx, order: repo.WorkOrderRow, patch: OrderPatch) {
+    const mode = patch.discountMode === undefined ? order.discountMode : patch.discountMode;
+    const value = patch.discountValue === undefined ? order.discountValue : patch.discountValue;
+    if (!mode || !value) return;
+    if (mode === 'PERCENT' && value > 10_000) {
+      throw validationFailed([{ path: 'body.discountValue', message: 'O desconto vai até 100%' }]);
+    }
+    if (mode === 'AMOUNT') {
+      const lines = await pricingLinesOf(tx, order);
+      const subtotal = lines.reduce((total, line) => total + lineTotalCents(line), 0);
+      if (value > subtotal) {
+        throw validationFailed([
+          { path: 'body.discountValue', message: `O desconto passa do total dos itens (${formatBRL(subtotal)})` },
+        ]);
+      }
     }
   }
 
@@ -1248,6 +1344,10 @@ export class WorkOrdersService {
     } else if (unitPriceCents === null) {
       throw validationFailed([{ path: 'body.unitPriceCents', message: 'Informe o preço' }]);
     }
+    // avulso: o custo digitado é o único que existe
+    if (!parsed.partId && !parsed.serviceId && input.unitCostCents != null && canSeeCost(auth)) {
+      unitCostCents = input.unitCostCents;
+    }
     // o custo que veio da oferta (anúncio + frete) manda sobre o do catálogo:
     // é o que a oficina vai pagar DESTA vez — e só quem vê custo grava custo
     if (extras.unitCostCents !== undefined && extras.unitCostCents !== null && canSeeCost(auth)) {
@@ -1255,6 +1355,7 @@ export class WorkOrdersService {
     }
 
     const quantityMilli = toMilli(parsed.quantity);
+    assertItemDiscountFits(quantityMilli, unitPriceCents, parsed.discountCents);
     const item = await repo.insertItem(tx, {
       organizationId: auth.organizationId,
       workOrderId,
@@ -1283,6 +1384,51 @@ export class WorkOrdersService {
       offerVisibleToCustomer: parsed.offerUrl !== null && parsed.offerVisibleToCustomer,
     });
     return item;
+  }
+
+  /**
+   * Desconto, acréscimo, previsão, quem está com o carro, km e garantia vão
+   * para a timeline com o antes e o depois. Texto (relato, diagnóstico) fica
+   * de fora: ele salva sozinho a cada saída de campo e encheria o histórico.
+   */
+  private async registrarDetalhes(
+    tx: Tx,
+    auth: AuthContext,
+    order: repo.WorkOrderRow,
+    changes: Record<string, { from: unknown; to: unknown }>,
+  ) {
+    const CAMPOS = [
+      'discountMode',
+      'discountValue',
+      'surchargeCents',
+      'promisedAt',
+      'mechanicUserId',
+      'advisorUserId',
+      'odometerKm',
+      'warrantyDays',
+      'warrantyKm',
+    ];
+    const mudancas: Record<string, { from: unknown; to: unknown }> = {};
+    for (const campo of CAMPOS) if (changes[campo]) mudancas[campo] = changes[campo];
+    if (!Object.keys(mudancas).length) return;
+    // quem está com o carro: o nome, não o id — o histórico é para gente ler
+    for (const campo of ['mechanicUserId', 'advisorUserId']) {
+      const mudanca = mudancas[campo];
+      if (!mudanca) continue;
+      const ids = [mudanca.from, mudanca.to].filter((v): v is string => typeof v === 'string');
+      const nomes = ids.length ? await repo.userNames(tx, ids) : new Map<string, string>();
+      mudancas[campo] = {
+        from: typeof mudanca.from === 'string' ? (nomes.get(mudanca.from) ?? null) : null,
+        to: typeof mudanca.to === 'string' ? (nomes.get(mudanca.to) ?? null) : null,
+      };
+    }
+    await repo.insertEvent(tx, {
+      organizationId: auth.organizationId,
+      workOrderId: order.id,
+      type: 'DETAILS_CHANGED',
+      data: { mudancas },
+      actorUserId: auth.userId,
+    });
   }
 
   private async itemsChanged(
@@ -1338,6 +1484,7 @@ export class WorkOrdersService {
       totalCents: item.totalCents,
       isOptional: item.isOptional,
       approvalStatus: item.approvalStatus,
+      approvedTotalCents: item.approvalStatus === 'APPROVED' ? item.approvedTotalCents : null,
       sourcing: item.sourcing,
       stockStatus: item.stockStatus,
       reservedQuantity: milliToNumber(milli(item.reservedQuantity)),
@@ -1407,5 +1554,15 @@ export class WorkOrdersService {
           }
         : null,
     };
+  }
+}
+
+/** Desconto do item maior que o próprio item zerava a linha sem ninguém ver. */
+function assertItemDiscountFits(quantityMilli: number, unitPriceCents: number, discountCents: number) {
+  const bruto = lineGrossCents(quantityMilli, unitPriceCents);
+  if (discountCents > bruto) {
+    throw validationFailed([
+      { path: 'body.discountCents', message: `O desconto passa do valor do item (${formatBRL(bruto)})` },
+    ]);
   }
 }

@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { Button } from '../../components/ui/button';
 import { Alert } from '../../components/ui/display';
 import { CepInput } from '../../components/ui/cep-input';
+import { maskDocumentTyping, maskPhoneTyping } from '../../lib/masks';
 import { Field, fieldA11y, Select } from '../../components/ui/field';
 import { Input, Textarea } from '../../components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../../components/ui/overlays';
@@ -112,16 +113,17 @@ export function CustomerFormDialog({ open, onOpenChange, customer, onSaved }: {
                 <Input {...fieldA11y('c-name', e.name?.message)} autoFocus autoComplete="off" {...register('name')} />
               </Field>
               <Field label="WhatsApp" htmlFor="c-whatsapp" error={e.whatsapp?.message}>
-                <Input {...fieldA11y('c-whatsapp', e.whatsapp?.message)} type="tel" inputMode="tel" placeholder="(11) 98765-4321" {...register('whatsapp')} />
+                <Input {...fieldA11y('c-whatsapp', e.whatsapp?.message)} type="tel" inputMode="tel" placeholder="(11) 98765-4321" {...register('whatsapp', { onChange: (event) => { event.target.value = maskPhoneTyping(event.target.value); } })} />
               </Field>
               <Field label="Outro telefone" htmlFor="c-phone" error={e.phone?.message}>
-                <Input {...fieldA11y('c-phone', e.phone?.message)} type="tel" inputMode="tel" {...register('phone')} />
+                <Input {...fieldA11y('c-phone', e.phone?.message)} type="tel" inputMode="tel" {...register('phone', { onChange: (event) => { event.target.value = maskPhoneTyping(event.target.value); } })} />
               </Field>
               <Field label={type === 'PJ' ? 'CNPJ' : 'CPF'} htmlFor="c-document" error={e.document?.message}>
                 <Input
                   {...fieldA11y('c-document', e.document?.message)}
                   placeholder={type === 'PJ' ? '00.000.000/0000-00' : '000.000.000-00'}
-                  {...register('document')}
+                  inputMode={type === 'PJ' ? 'text' : 'numeric'}
+                  {...register('document', { onChange: (event) => { event.target.value = maskDocumentTyping(event.target.value); } })}
                 />
               </Field>
               <Field label="E-mail" htmlFor="c-email" error={e.email?.message}>
@@ -135,7 +137,7 @@ export function CustomerFormDialog({ open, onOpenChange, customer, onSaved }: {
               </summary>
               <div className="grid gap-4 border-t border-border p-3 sm:grid-cols-6">
                 <Field label="CEP" htmlFor="c-zip" error={e.address?.zip?.message} className="sm:col-span-2">
-                  <CepInput id="c-zip" registro={register('address.zip')} setValue={setValue} onErro={(aviso) => toast.info(aviso)} />
+                  <CepInput id="c-zip" registro={register('address.zip')} setValue={setValue} focarDepois="c-number" onErro={(aviso) => toast.info(aviso)} />
                 </Field>
                 <Field label="Rua" htmlFor="c-street" className="sm:col-span-4">
                   <Input id="c-street" {...register('address.street')} />

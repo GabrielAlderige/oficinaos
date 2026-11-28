@@ -3,6 +3,12 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   acceptInvitationSchema,
+  changePasswordSchema,
+  totpCodeSchema,
+  totpDisableSchema,
+  totpRecoveryCodesSchema,
+  totpSetupSchema,
+  totpStatusSchema,
   authResponseSchema,
   ErrorCode,
   forgotPasswordSchema,
@@ -199,6 +205,53 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: { response: { 200: z.object({ data: z.array(sessionSchema) }) } },
     },
     async (request) => ({ data: await service.listSessions(getAuth(request)) }),
+  );
+
+  // ---------------------------- senha e verificação em duas etapas (27/11)
+
+  app.post(
+    '/change-password',
+    {
+      config: { auth: 'authenticated', allowBlocked: true, rateLimit: { max: 5, timeWindow: '1 minute' } },
+      schema: { body: changePasswordSchema },
+    },
+    async (request, reply) => {
+      await service.changePassword(getAuth(request), request.body, clientInfo(request));
+      return reply.code(204).send();
+    },
+  );
+
+  app.get(
+    '/2fa',
+    { config: { auth: 'authenticated', allowBlocked: true }, schema: { response: { 200: totpStatusSchema } } },
+    async (request) => service.totpStatus(getAuth(request)),
+  );
+
+  app.post(
+    '/2fa/setup',
+    { config: { auth: 'authenticated', allowBlocked: true }, schema: { response: { 200: totpSetupSchema } } },
+    async (request) => service.totpSetup(getAuth(request)),
+  );
+
+  app.post(
+    '/2fa/enable',
+    {
+      config: { auth: 'authenticated', allowBlocked: true, rateLimit: { max: 10, timeWindow: '1 minute' } },
+      schema: { body: totpCodeSchema, response: { 200: totpRecoveryCodesSchema } },
+    },
+    async (request) => service.totpEnable(getAuth(request), request.body.code, clientInfo(request)),
+  );
+
+  app.post(
+    '/2fa/disable',
+    {
+      config: { auth: 'authenticated', allowBlocked: true, rateLimit: { max: 5, timeWindow: '1 minute' } },
+      schema: { body: totpDisableSchema },
+    },
+    async (request, reply) => {
+      await service.totpDisable(getAuth(request), request.body.password, clientInfo(request));
+      return reply.code(204).send();
+    },
   );
 
   app.delete(

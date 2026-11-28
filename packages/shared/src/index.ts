@@ -73,6 +73,7 @@ export * from './csv';
 export * from './enums/parts-search';
 export * from './parts-search';
 export * from './lojas-online';
+export * from './nfe-xml';
 export * from './schemas/parts-search';
 export * from './enums/reports';
 export * from './reports';

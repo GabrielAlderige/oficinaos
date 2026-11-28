@@ -105,7 +105,10 @@ function FinancePage({ direction }: { direction: FinancialDirection }) {
       <FinanceTabs />
 
       <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <Resumo rotulo="Em aberto" valor={resumo?.openCents} carregando={consulta.isPending} />
+        {/* o resumo não segue o período da lista: é a pergunta do dia ("quanto
+            tenho para receber?"). Sem dizer isso, R$ 319 em cima e R$ 267 na
+            lista pareciam conta errada */}
+        <Resumo rotulo="Em aberto" valor={resumo?.openCents} detalhe="todas as datas" carregando={consulta.isPending} />
         <Resumo
           rotulo="Vencidas"
           valor={resumo?.overdueCents}
@@ -113,8 +116,8 @@ function FinancePage({ direction }: { direction: FinancialDirection }) {
           alerta={Boolean(resumo?.overdueCents)}
           carregando={consulta.isPending}
         />
-        <Resumo rotulo="Vencem em 7 dias" valor={resumo?.dueThisWeekCents} carregando={consulta.isPending} />
-        <Resumo rotulo={texto.noMes} valor={resumo?.settledThisMonthCents} carregando={consulta.isPending} />
+        <Resumo rotulo="Vencem em 7 dias" valor={resumo?.dueThisWeekCents} detalhe="a partir de hoje" carregando={consulta.isPending} />
+        <Resumo rotulo={texto.noMes} valor={resumo?.settledThisMonthCents} detalhe="mês atual" carregando={consulta.isPending} />
       </div>
 
       <Card>

@@ -54,11 +54,14 @@ export function PrintPage() {
       <style>{`@page { margin: 14mm; } @media print { body { background: #fff; } }`}</style>
 
       <header className="flex items-start justify-between gap-6 border-b border-neutral-300 pb-4">
-        <div>
-          <h1 className="text-lg font-bold">{shop?.name ?? 'Oficina'}</h1>
-          {shop?.document && <p>{displayDocument(shop.document)}</p>}
-          {addressLine && <p>{addressLine}</p>}
-          <p>{[displayPhone(shop?.whatsapp ?? null), displayPhone(shop?.phone ?? null)].filter(Boolean).join(' · ')}</p>
+        <div className="flex items-start gap-3">
+          {shop?.logoDataUrl && <img src={shop.logoDataUrl} alt="" className="h-14 w-auto max-w-32 object-contain" />}
+          <div>
+            <h1 className="text-lg font-bold">{shop?.name ?? 'Oficina'}</h1>
+            {shop?.document && <p>{displayDocument(shop.document)}</p>}
+            {addressLine && <p>{addressLine}</p>}
+            <p>{[displayPhone(shop?.whatsapp ?? null), displayPhone(shop?.phone ?? null)].filter(Boolean).join(' · ')}</p>
+          </div>
         </div>
         <div className="text-right">
           <p className="text-xl font-bold">OS {os.number}</p>

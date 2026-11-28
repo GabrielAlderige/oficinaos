@@ -59,6 +59,12 @@ export function describeUserAgent(ua: string | null): { label: string; mobile: b
           : /Linux/.test(ua)
             ? 'Linux'
             : 'sistema desconhecido';
+  // nem navegador nem sistema conhecidos: é programa (integração, teste
+  // automático). "Navegador no sistema desconhecido" assustava; mostrar o
+  // começo do nome ajuda a reconhecer
+  if (browser === 'Navegador' && os === 'sistema desconhecido') {
+    return { label: `Programa ou integração (${ua.split(/[\s/]/)[0]?.slice(0, 30) || 'sem nome'})`, mobile: false };
+  }
   return { label: `${browser} no ${os}`, mobile: /Android|iPhone|iPad|Mobile/.test(ua) };
 }
 

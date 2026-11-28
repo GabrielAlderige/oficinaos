@@ -19,6 +19,7 @@ export function CepInput<T extends FieldValues>({
   setValue,
   prefixo = 'address',
   onErro,
+  focarDepois,
 }: {
   id: string;
   /** o `register('address.zip')` do React Hook Form */
@@ -26,6 +27,8 @@ export function CepInput<T extends FieldValues>({
   setValue: UseFormSetValue<T>;
   prefixo?: string;
   onErro?: (mensagem: string) => void;
+  /** id do campo que recebe o cursor depois de achar o endereço (o "Número") */
+  focarDepois?: string;
 }) {
   const [buscando, setBuscando] = useState(false);
 
@@ -46,6 +49,9 @@ export function CepInput<T extends FieldValues>({
       preencherCampo('district', endereco.district);
       preencherCampo('city', endereco.city);
       preencherCampo('state', endereco.state);
+      // a rua veio sozinha; o que falta digitar é o número — só se a pessoa
+      // ainda está no CEP (quem já saiu do campo não pode ter o cursor roubado)
+      if (focarDepois && document.activeElement?.id === id) document.getElementById(focarDepois)?.focus();
     } finally {
       setBuscando(false);
     }

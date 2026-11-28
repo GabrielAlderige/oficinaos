@@ -49,7 +49,7 @@ export function SettingsLayout() {
       <div className="lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
         <nav
           aria-label="Seções das configurações"
-          className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border px-4 lg:sticky lg:top-20 lg:mx-0 lg:mb-0 lg:flex-col lg:gap-4 lg:self-start lg:overflow-visible lg:border-b-0 lg:px-0"
+          className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] lg:sticky lg:top-20 lg:mx-0 lg:mb-0 lg:flex-col lg:gap-4 lg:self-start lg:overflow-visible lg:border-b-0 lg:px-0"
         >
           {GRUPOS.map((grupo) => (
             <div key={grupo.titulo} className="flex gap-1 lg:flex-col lg:gap-0.5">

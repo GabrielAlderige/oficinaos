@@ -9,6 +9,7 @@ import { Input, PasswordInput } from '../../components/ui/input';
 import { errorMessage } from '../../lib/errors';
 import { useCan } from '../../lib/session';
 import { usePosSettings, useUpdatePosSettings } from './api';
+import { TaxasCard } from './TaxasCard';
 
 /**
  * Configurações → Maquininha (E50). A oficina cola a chave da conta Stone
@@ -19,7 +20,12 @@ export function PosSettingsPage() {
   const config = usePosSettings();
   if (config.isPending) return <Skeleton className="h-64 w-full" />;
   if (config.isError) return <Alert variant="danger">{errorMessage(config.error)}</Alert>;
-  return <Formulario key={config.data.updatedAt ?? 'novo'} dispositivos={config.data.devices} />;
+  return (
+    <div className="space-y-6">
+      <TaxasCard />
+      <Formulario key={config.data.updatedAt ?? 'novo'} dispositivos={config.data.devices} />
+    </div>
+  );
 }
 
 function Formulario({ dispositivos }: { dispositivos: PosDevice[] }) {

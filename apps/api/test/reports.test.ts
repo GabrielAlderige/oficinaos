@@ -235,9 +235,9 @@ describe('relatórios', () => {
 
     const csv = res.body;
     expect(csv.charCodeAt(0)).toBe(0xfeff);
-    expect(csv).toContain('Dia;OS finalizadas;Faturado;Recebido;Ticket médio');
+    expect(csv).toContain('Dia;OS finalizadas;Em OS;Balcão;Faturado;Recebido das OS;Ticket médio da OS');
     expect(csv, 'sem "R$" e com vírgula decimal').toContain('520,00');
-    expect(csv, 'a linha de total vai junto').toContain('Total;1;520,00');
+    expect(csv, 'a linha de total vai junto').toContain('Total;1;520,00;0,00;520,00');
   });
 
   it('o CSV diz de QUEM e de QUANDO é a planilha, antes da tabela', async () => {

@@ -47,7 +47,9 @@ function Corpo({ direction, onDone }: { direction: FinancialDirection; onDone():
   const [notas, setNotas] = useState('');
   const [erro, setErro] = useState<string | null>(null);
 
-  const categoriaEscolhida = categoria || daDirecao[0]?.id || '';
+  // receita tem uma categoria óbvia; despesa NÃO: com a primeira marcada, o
+  // aluguel caía em "Água, luz, internet" e a DRE mentia sem ninguém ver
+  const categoriaEscolhida = categoria || (direction === 'RECEIVABLE' ? (daDirecao[0]?.id ?? '') : '');
   const centavos = parseBRL(valor || '0') ?? 0;
   const quantidade = Math.max(1, Math.min(48, Number(parcelas) || 1));
 
@@ -107,6 +109,7 @@ function Corpo({ direction, onDone }: { direction: FinancialDirection; onDone():
               onChange={(event) => setCategoria(event.target.value)}
               disabled={categorias.isPending}
             >
+              {!categoriaEscolhida && <option value="">Escolha a categoria</option>}
               {daDirecao.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

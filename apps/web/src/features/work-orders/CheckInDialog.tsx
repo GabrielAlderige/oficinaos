@@ -20,7 +20,6 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError } from '../../lib/api-client';
 import { Button } from '../../components/ui/button';
-import { Alert } from '../../components/ui/display';
 import { Field, fieldA11y, Select } from '../../components/ui/field';
 import { AdornedInput, Input, Textarea } from '../../components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../../components/ui/overlays';
@@ -30,6 +29,7 @@ import { compressImage, formatBytes } from '../../lib/image';
 import { useFeature } from '../../lib/session';
 import { useChecklistTemplates } from '../checklists/api';
 import { useCreateInspection, useDeleteAttachment, useUploadFile, useUploadVideo } from './api';
+import { CarroDiagrama } from './CarroDiagrama';
 import { duracao, lerDuracao, temCamera, tipoDoVideo } from './midia';
 
 interface Damage {
@@ -222,8 +222,10 @@ function CheckInBody({ order, onDone }: { order: WorkOrder; onDone(): void }) {
       onDone();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'ODOMETER_DECREASE') {
+        // o mesmo jeito da abertura da OS: aviso no campo e a confirmação logo abaixo dele
         setDecreaseWarning(err.problem?.detail ?? 'Quilometragem menor que a anterior.');
-        setConfirmDecrease(true);
+        setConfirmDecrease(false);
+        document.getElementById('ci-km')?.focus();
         return;
       }
       toast.error(errorMessage(err));
@@ -238,20 +240,37 @@ function CheckInBody({ order, onDone }: { order: WorkOrder; onDone(): void }) {
       />
       <div className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Quilometragem de entrada" htmlFor="ci-km" error={decreaseWarning ?? undefined}>
-            <AdornedInput
-              trailing="km"
-              {...fieldA11y('ci-km', decreaseWarning ?? undefined)}
-              inputMode="numeric"
-              value={odometer}
-              onChange={(event) => {
-                setOdometer(event.target.value);
-                setDecreaseWarning(null);
-                setConfirmDecrease(false);
-              }}
-              placeholder="82.000"
-            />
-          </Field>
+          <div className="space-y-2">
+            <Field
+              label="Quilometragem de entrada"
+              htmlFor="ci-km"
+              error={decreaseWarning && !confirmDecrease ? decreaseWarning : undefined}
+            >
+              <AdornedInput
+                trailing="km"
+                {...fieldA11y('ci-km', decreaseWarning && !confirmDecrease ? decreaseWarning : undefined)}
+                inputMode="numeric"
+                value={odometer}
+                onChange={(event) => {
+                  setOdometer(event.target.value);
+                  setDecreaseWarning(null);
+                  setConfirmDecrease(false);
+                }}
+                placeholder="82.000"
+              />
+            </Field>
+            {decreaseWarning && (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4"
+                  checked={confirmDecrease}
+                  onChange={(event) => setConfirmDecrease(event.target.checked)}
+                />
+                Está certo, corrigir mesmo assim (fica no histórico)
+              </label>
+            )}
+          </div>
           <Field label="Combustível" htmlFor="ci-fuel">
             <Select id="ci-fuel" value={fuelLevel} onChange={(event) => setFuelLevel(event.target.value)}>
               {Object.entries(FUEL_LEVEL_LABELS).map(([value, label]) => (
@@ -263,15 +282,17 @@ function CheckInBody({ order, onDone }: { order: WorkOrder; onDone(): void }) {
           </Field>
         </div>
 
-        {decreaseWarning && (
-          <Alert variant="warning">
-            {decreaseWarning} Confirme para registrar assim mesmo (a correção fica no histórico).
-          </Alert>
-        )}
-
         <section>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Checklist</h3>
+            {/* o carro quase sempre chega bem: um toque marca tudo OK e a pessoa só corrige o que não está */}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setStates(Object.fromEntries(itens.map((entry) => [entry.key, 'OK' as ChecklistState])))}
+            >
+              Marcar tudo OK
+            </Button>
             {opcoes.length > 1 && (
               <Select
                 aria-label="Qual checklist"
@@ -345,7 +366,10 @@ function CheckInBody({ order, onDone }: { order: WorkOrder; onDone(): void }) {
               ))}
             </ul>
           )}
-          <DamageForm onAdd={(damage) => setDamages((current) => [...current, damage])} />
+          <DamageForm
+            contagem={damages.reduce<Partial<Record<DamageZone, number>>>((total, d) => ({ ...total, [d.zone]: (total[d.zone] ?? 0) + 1 }), {})}
+            onAdd={(damage) => setDamages((current) => [...current, damage])}
+          />
         </section>
 
         <section>
@@ -479,19 +503,21 @@ function CheckInBody({ order, onDone }: { order: WorkOrder; onDone(): void }) {
           Cancelar
         </Button>
         <Button loading={Boolean(enviando) || create.isPending} onClick={() => void submit()}>
-          {confirmDecrease ? 'Confirmar e registrar' : 'Registrar check-in'}
+          Registrar check-in
         </Button>
       </DialogFooter>
     </>
   );
 }
 
-function DamageForm({ onAdd }: { onAdd(damage: Damage): void }) {
+function DamageForm({ onAdd, contagem }: { onAdd(damage: Damage): void; contagem: Partial<Record<DamageZone, number>> }) {
   const [zone, setZone] = useState<DamageZone>('FRONT_LEFT');
   const [kind, setKind] = useState<DamageKind>('SCRATCH');
   const [note, setNote] = useState('');
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+    <CarroDiagrama selecionada={zone} contagem={contagem} onEscolher={setZone} />
+    <div className="flex flex-1 flex-wrap items-end gap-2">
       <Field label="Local" htmlFor="damage-zone" className="w-44">
         <Select id="damage-zone" value={zone} onChange={(event) => setZone(event.target.value as DamageZone)}>
           {DAMAGE_ZONES.map((value) => (
@@ -522,6 +548,7 @@ function DamageForm({ onAdd }: { onAdd(damage: Damage): void }) {
       >
         Adicionar avaria
       </Button>
+    </div>
     </div>
   );
 }

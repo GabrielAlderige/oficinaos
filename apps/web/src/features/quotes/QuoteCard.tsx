@@ -42,7 +42,7 @@ export function QuoteCard({ order, quoteId }: { order: WorkOrder; quoteId: strin
           ) : (
             <>
               <p className="mb-3 text-sm text-muted">
-                {order.items.length} {order.items.length === 1 ? 'item' : 'itens'} prontos para orçar ·{' '}
+                {order.items.length === 1 ? '1 item pronto' : `${order.items.length} itens prontos`} para orçar ·{' '}
                 {formatBRL(order.totals.totalCents)}
               </p>
               {canSend && (

@@ -1,5 +1,5 @@
 import { formatBRL } from '@oficinaos/shared';
-import { Package, Plus } from 'lucide-react';
+import { FileUp, Package, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '../../components/ui/button';
@@ -13,6 +13,7 @@ import { useCan } from '../../lib/session';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { useInventorySummary, usePartCategories, useParts } from './api';
 import { PartFormDialog } from './PartFormDialog';
+import { NotaXmlDialog } from './NotaXmlDialog';
 import { PartsTabs } from './PartsTabs';
 import { formatQty, StockBadge } from './stock';
 
@@ -72,6 +73,7 @@ export function PartsPage() {
   const [search, setSearch] = useState(params.get('q') ?? '');
   const q = useDebouncedValue(search.trim(), 300);
   const [creating, setCreating] = useState(false);
+  const [notaXml, setNotaXml] = useState(false);
 
   useEffect(() => {
     if (q === (params.get('q') ?? '')) return;
@@ -92,6 +94,12 @@ export function PartsPage() {
         description="Busque por nome, código, marca ou pelo carro: “pastilha gol 2012”."
         actions={
           <span className="flex flex-wrap gap-2">
+            {canWrite && canSeeStock && (
+              <Button variant="secondary" onClick={() => setNotaXml(true)}>
+                <FileUp />
+                Entrada por nota (XML)
+              </Button>
+            )}
             {canWrite && (
               <Button onClick={() => setCreating(true)}>
                 <Plus />
@@ -102,6 +110,7 @@ export function PartsPage() {
         }
       />
       <PartsTabs />
+      <NotaXmlDialog open={notaXml} onOpenChange={setNotaXml} />
 
       {canSeeStock && (
         <InventoryTiles attention={attention} onAttention={() => setParams(withParam(params, 'estoque', attention ? null : 'atencao'))} />

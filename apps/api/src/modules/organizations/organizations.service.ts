@@ -1,5 +1,11 @@
 import type { z } from 'zod';
-import type { Organization, OrganizationSettings, updateOrganizationSchema, updateOrganizationSettingsSchema } from '@oficinaos/shared';
+import {
+  DEFAULT_BUSINESS_HOURS,
+  type Organization,
+  type OrganizationSettings,
+  type updateOrganizationSchema,
+  type updateOrganizationSettingsSchema,
+} from '@oficinaos/shared';
 import { diffChanges, recordActivity } from '../../core/audit';
 import type { AuthContext, ClientInfo, ServiceDeps } from '../../core/auth-context';
 import { notFound } from '../../core/errors';
@@ -22,7 +28,9 @@ function toDto(row: repo.OrganizationRow): Organization {
     email: row.email,
     address: addressDto(row.address),
     timezone: row.timezone,
-    businessHours: row.businessHours ?? {},
+    // nunca configurado: mostra o horário comum, que a oficina confirma ou ajusta
+    businessHours: row.businessHours ?? DEFAULT_BUSINESS_HOURS,
+    logoDataUrl: row.logoDataUrl,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -47,12 +55,18 @@ export class OrganizationsService {
       address: input.address ? normalizeAddress(input.address) : undefined,
       timezone: input.timezone,
       businessHours: input.businessHours,
+      logoDataUrl: input.logoDataUrl,
     };
 
     const row = await withTenant(this.deps.db, auth, async (tx) => {
       const before = await repo.lockOrganization(tx, auth.organizationId);
       if (!before) throw notFound('Oficina não encontrada.');
-      const changes = diffChanges(before, patch);
+      // o logo entra no histórico como "trocado", não como 100 KB de base64
+      const { logoDataUrl, ...resto } = patch;
+      const changes = diffChanges(before, resto);
+      if (logoDataUrl !== undefined && logoDataUrl !== before.logoDataUrl) {
+        changes.logo = { from: before.logoDataUrl ? 'logo' : null, to: logoDataUrl ? 'logo novo' : null };
+      }
       if (!Object.keys(changes).length) return before;
 
       const updated = await repo.updateOrganization(tx, auth.organizationId, patch);
@@ -90,6 +104,9 @@ export class OrganizationsService {
         pixCity: input.pixCity ?? before.pixCity,
         requireDeliverySignature: input.requireDeliverySignature ?? before.requireDeliverySignature,
         discountLimitBps: input.discountLimitBps ?? before.discountLimitBps,
+        debitFeeBps: input.debitFeeBps ?? before.debitFeeBps,
+        creditFeeBps: input.creditFeeBps ?? before.creditFeeBps,
+        creditInstallmentFeeBps: input.creditInstallmentFeeBps ?? before.creditInstallmentFeeBps,
       };
       const changes = diffChanges(before, next);
       if (!Object.keys(changes).length) return before;

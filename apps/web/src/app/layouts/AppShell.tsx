@@ -92,7 +92,8 @@ interface NavGroup {
 /**
  * O menu em dois andares (E53), por frequência de uso e não por assunto.
  *
- * Em cima, só o que se usa todo dia — nove destinos, que cabem na tela sem
+ * Em cima, só o que se usa todo dia — onze destinos (Orçamentos e Serviços
+ * subiram depois do relatório de testes de 27/11), que cabem na tela sem
  * rolar. O resto (o que se configura uma vez, ou se abre de vez em quando)
  * fica em "Mais ferramentas", fechado, e abre sozinho quando a tela atual está
  * lá. Tutoriais e Configurações ficam presos no pé. Antes eram 18 itens
@@ -105,10 +106,14 @@ const NAV: NavGroup[] = [
     items: [
       { to: '/', label: 'Início', icon: House, end: true },
       { to: '/ordens', label: 'Ordens de serviço', icon: ClipboardList, permission: 'work_orders:read' },
+      // orçamento é o meio do fluxo da OS: escondido em "mais", ninguém achava a lista do que espera resposta
+      { to: '/orcamentos', label: 'Orçamentos', icon: FileText, permission: 'work_orders:read' },
       { to: '/agenda', label: 'Agenda', icon: CalendarDays, permission: 'appointments:read' },
       { to: '/conversas', label: 'Conversas', icon: MessageSquare, permission: 'messages:send' },
       { to: '/clientes', label: 'Clientes', icon: Users },
       { to: '/pecas', label: 'Peças e estoque', icon: Package, permission: 'catalog:read' },
+      // o catálogo de serviços é o passo 3 da primeira configuração: precisa estar à vista
+      { to: '/servicos', label: 'Serviços', icon: Wrench, permission: 'catalog:read' },
       // sem permissão de propósito (E36): quem está de macacão precisa disto mais do que o dono
       { to: '/ficha-do-carro', label: 'Ficha do carro', icon: Car },
       // a peça vendida sem OS (E49): o atendente vende no balcão o dia inteiro
@@ -120,7 +125,6 @@ const NAV: NavGroup[] = [
     label: 'Mais ferramentas',
     collapsible: true,
     items: [
-      { to: '/orcamentos', label: 'Orçamentos', icon: FileText, permission: 'work_orders:read' },
       {
         to: '/pesquisa-de-pecas',
         label: 'Pesquisa de peças',
@@ -129,7 +133,6 @@ const NAV: NavGroup[] = [
         feature: 'parts_search',
       },
       { to: '/veiculos', label: 'Veículos', icon: Car },
-      { to: '/servicos', label: 'Serviços', icon: Wrench, permission: 'catalog:read' },
       { to: '/pos-venda', label: 'Pós-venda', icon: PhoneCall, permission: 'customers:view_contact' },
       { to: '/funil', label: 'Funil', icon: Target, permission: 'customers:view_contact' },
       { to: '/notas', label: 'Notas fiscais', icon: ReceiptText, permission: 'invoices:read' },

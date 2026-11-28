@@ -2,13 +2,14 @@ import { NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
 
 /**
- * As telas do dinheiro. "A pagar" deixou de ser uma lista inteira (E23): a
- * despesa se lança no fluxo de caixa, que é onde ela faz diferença. A comissão
- * entrou aqui (E26) porque é dinheiro saindo, e não uma configuração.
+ * As telas do dinheiro. "A pagar" saiu na E23 (a despesa se lança no fluxo de
+ * caixa) e voltou: quem quer saber "o que eu devo e quando vence" procurava a
+ * aba e não achava. A comissão entrou aqui (E26) porque é dinheiro saindo.
  */
 export function FinanceTabs() {
   const abas = [
     { to: '/financeiro/receber', label: 'A receber' },
+    { to: '/financeiro/pagar', label: 'A pagar' },
     { to: '/financeiro/caixa', label: 'Fluxo de caixa' },
     { to: '/financeiro/resultado', label: 'Lucro do mês' },
     { to: '/financeiro/analises', label: 'Análises' },
@@ -16,7 +17,7 @@ export function FinanceTabs() {
   ];
 
   return (
-    <nav aria-label="Seções do financeiro" className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+    <nav aria-label="Seções do financeiro" className="mb-5 flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]">
       {abas.map((aba) => (
         <NavLink
           key={aba.to}

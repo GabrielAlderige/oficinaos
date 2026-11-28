@@ -182,7 +182,8 @@ export async function setItemsApprovalStatus(
   if (!itemIds.length) return;
   await tx
     .update(workOrderItems)
-    .set({ approvalStatus: status })
+    // aprovar guarda o total da linha naquele momento: é o combinado com o cliente
+    .set(status === 'APPROVED' ? { approvalStatus: status, approvedTotalCents: sql`${workOrderItems.totalCents}` } : { approvalStatus: status })
     .where(and(eq(workOrderItems.organizationId, organizationId), inArray(workOrderItems.id, itemIds)));
 }
 

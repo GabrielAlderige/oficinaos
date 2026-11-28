@@ -23,6 +23,8 @@ function wordMatches(word: string): SQL {
     sql`immutable_unaccent(parts.name) ilike immutable_unaccent(${pattern})`,
     sql`parts.sku ilike ${pattern}`,
     sql`parts.manufacturer_code ilike ${pattern}`,
+    // o código de barras da nota do fornecedor (entrada por XML) acha a peça
+    sql`parts.ean = ${word}`,
     sql`immutable_unaccent(coalesce(parts.manufacturer, '')) ilike immutable_unaccent(${pattern})`,
     sql`exists (
       select 1 from part_applications a

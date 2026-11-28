@@ -95,6 +95,28 @@ export async function stopTimer(tx: Tx, id: string, agora: Date) {
   return row!;
 }
 
+/**
+ * Fecha as voltas abertas da OS, de qualquer mecânico. Finalizar ou cancelar
+ * com o cronômetro correndo deixava a OS entregue "correndo" para sempre — e,
+ * como volta aberta não tem minutos, o relatório dizia que ninguém usou.
+ */
+export async function stopWorkOrderTimers(tx: Tx, organizationId: string, workOrderId: string, agora: Date) {
+  return tx
+    .update(workOrderItemTimers)
+    .set({
+      stoppedAt: agora,
+      minutes: sql`greatest(1, ceil(extract(epoch from (${agora} - started_at)) / 60))::int`,
+    })
+    .where(
+      and(
+        eq(workOrderItemTimers.organizationId, organizationId),
+        eq(workOrderItemTimers.workOrderId, workOrderId),
+        isNull(workOrderItemTimers.stoppedAt),
+      ),
+    )
+    .returning({ id: workOrderItemTimers.id });
+}
+
 /** As voltas de um item, da mais recente para a mais antiga. */
 export async function listItemTimers(tx: Tx, organizationId: string, itemId: string) {
   return tx
