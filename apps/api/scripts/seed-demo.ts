@@ -531,7 +531,11 @@ async function main(): Promise<void> {
         customerId: veiculo.customerId,
         vehicleId: veiculo.id,
         complaint: RECLAMACOES[indice % RECLAMACOES.length],
-        odometerKm: 31000 + indice * 5000,
+        // acima da km do cadastro do carro e crescendo a cada OS dele: a trava
+        // de km menor (E55) recusava 36.000 num Onix cadastrado com 37.000, e o
+        // reset de segunda morria aqui desde 30/11. A km "de verdade" de cada OS
+        // é recalculada no fim do seed (`update work_orders ... odometer_km`).
+        odometerKm: 30000 + (indice % veiculos.length) * 7000 + 500 + indice * 200,
         mechanicUserId: mecanico.userId,
         items: [
           { type: 'SERVICE', serviceId: servicos[indice % servicos.length] },
